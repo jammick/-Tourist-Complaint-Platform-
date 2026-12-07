@@ -1,18 +1,33 @@
-# Build and Release Folders
-bin-debug/
-bin-release/
-[Oo]bj/
-[Bb]in/
+# Dependencies
+node_modules/
+.pnpm-store/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
 
-# Other files and folders
-.settings/
+# Build outputs
+dist/
+dist-ssr/
+build/
+*.local
 
-# Executables
-*.swf
-*.air
-*.ipa
-*.apk
+# Logs & caches
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.eslintcache
+.stylelintcache
 
-# Project files, i.e. `.project`, `.actionScriptProperties` and `.flexProperties`
-# should NOT be excluded as they contain compiler settings and other important
-# information for Eclipse / Flash Builder.
+# Env & secrets
+.env
+.env.*
+!.env.example
+
+# IDE & OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db

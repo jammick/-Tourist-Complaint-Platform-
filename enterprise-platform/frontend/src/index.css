@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+:root {
+  /* Primitive Tokens */
+  --g-blue-600: #1a73e8;
+  --g-blue-700: #1557b0;
+  --g-blue-100: #d3e3fd;
+  --g-blue-50: #e8f0fe;
+  --g-surface-rail: #f8f9fa;
+  --g-surface-search: #e9eef6;
+  --g-surface-white: #ffffff;
+  --g-border-hairline: #e8eaed;
+  --g-border-strong: #dadce0;
+  --g-text-primary: #202124;
+  --g-text-secondary: #5f6368;
+  --g-text-muted: #5f6368;
+
+  /* Status Palette (5 statuses + time cues) */
+  --status-pending-dot: #1a73e8;
+  --status-processing-dot: #155eaa;
+  --status-mediation-dot: #0f766e;
+  --status-transferred-dot: #6d28d9;
+  --status-closed-dot: #15803d;
+
+  --tone-warning-fg: #b45309;
+  --tone-warning-bg: #fffbeb;
+  --tone-danger-fg: #b91c1c;
+  --tone-danger-bg: #fef2f2;
+  --tone-success-fg: #15803d;
+  --tone-success-bg: #f0fdf4;
+
+  /* Component Tokens */
+  --topbar-height: 64px;
+  --demobar-height: 28px;
+  --rail-width: 220px;
+  --focus-ring-color: #1a73e8;
+}
+
+@layer base {
+  html,
+  body {
+    font-family:
+      "PingFang SC",
+      "Microsoft YaHei",
+      "Hiragino Sans GB",
+      "Noto Sans SC",
+      system-ui,
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--g-text-primary);
+    background-color: var(--g-surface-rail);
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    letter-spacing: 0;
+  }
+
+  ::placeholder {
+    color: var(--g-text-muted);
+    opacity: 1;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Watermark pattern for official demo receipt (Requirement A-DOC / Frontend Rule 9) */
+.receipt-watermark {
+  background-image: repeating-linear-gradient(
+    -24deg,
+    transparent,
+    transparent 96px,
+    rgba(95, 99, 104, 0.035) 96px,
+    rgba(95, 99, 104, 0.035) 97px
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
