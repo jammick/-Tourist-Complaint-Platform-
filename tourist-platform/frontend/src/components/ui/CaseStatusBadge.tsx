@@ -1,0 +1,75 @@
+import {
+  CheckCircle2,
+  ClipboardCheck,
+  FileWarning,
+  GitBranch,
+  Handshake,
+  Inbox,
+  PauseCircle,
+  RotateCcw,
+  Scale,
+  Search,
+  Send,
+  XCircle,
+  type LucideIcon,
+} from 'lucide-react';
+import { cn } from '../../utils/cn';
+
+type ToneFamily = 'info' | 'warning' | 'teal' | 'success' | 'violet' | 'neutral';
+
+interface StatusVisual {
+  family: ToneFamily;
+  icon: LucideIcon;
+}
+
+const STATUS_MAP: Record<string, StatusVisual> = {
+  待受理: { family: 'info', icon: Inbox },
+  待补正: { family: 'warning', icon: FileWarning },
+  待分派: { family: 'info', icon: GitBranch },
+  管辖争议: { family: 'warning', icon: Scale },
+  办理中: { family: 'info', icon: Search },
+  处理中: { family: 'info', icon: Search },
+  调解中: { family: 'teal', icon: Handshake },
+  已中止: { family: 'neutral', icon: PauseCircle },
+  待结案: { family: 'teal', icon: ClipboardCheck },
+  已结案: { family: 'success', icon: CheckCircle2 },
+  不予受理: { family: 'neutral', icon: XCircle },
+  已移送: { family: 'violet', icon: Send },
+  复核中: { family: 'warning', icon: RotateCcw },
+};
+
+const FAMILY_CLASSES: Record<ToneFamily, string> = {
+  info: 'bg-info-bg border-info-line text-info',
+  warning: 'bg-warning-bg border-warning-line text-warning',
+  teal: 'bg-teal-bg border-teal-line text-teal',
+  success: 'bg-success-bg border-success-line text-success',
+  violet: 'bg-violet-bg border-violet-line text-violet',
+  neutral: 'bg-neutral-bg border-neutral-line text-neutral',
+};
+
+export function CaseStatusBadge({
+  status,
+  size = 'sm',
+  className,
+}: {
+  status: string;
+  size?: 'sm' | 'md';
+  className?: string;
+}) {
+  const cfg = STATUS_MAP[status] ?? { family: 'neutral' as ToneFamily, icon: Search };
+  const Icon = cfg.icon;
+
+  return (
+    <span
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1 rounded-xs border font-medium whitespace-nowrap',
+        size === 'md' ? 'h-7 px-2.5 text-[13px]' : 'h-6 px-2 text-[12px]',
+        FAMILY_CLASSES[cfg.family],
+        className,
+      )}
+    >
+      <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+      <span>{status}</span>
+    </span>
+  );
+}

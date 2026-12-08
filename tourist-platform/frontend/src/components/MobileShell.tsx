@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
+import { motion, useReducedMotion, useScroll, useSpring } from 'motion/react';
 import { ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { cn } from '../utils/cn';
+import { DemoBanner } from './ui/DemoBanner';
 
 interface MobileShellProps {
   title?: string;
@@ -23,6 +25,9 @@ export function MobileShell({
   className,
 }: MobileShellProps) {
   const navigate = useNavigate();
+  const prefersReduced = useReducedMotion();
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, { stiffness: 300, damping: 32, restDelta: 0.001 });
 
   const handleBack = () => {
     if (backTo) {
@@ -33,52 +38,59 @@ export function MobileShell({
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#F8F9FA]">
-      <div className="mx-auto flex min-h-[100dvh] w-full max-w-[440px] flex-col bg-[#FFFFFF] sm:border-x sm:border-[#DADCE0]">
-        {/* Top 28px subtle demo bar */}
-        <div
-          role="status"
-          className="flex h-7 shrink-0 items-center justify-center border-b border-[#E8EAED] bg-[#F8F9FA] px-3 text-[12px] leading-none text-[#5F6368]"
-        >
-          <span>演示环境 · 数据为模拟</span>
-        </div>
+    <div className="min-h-[100dvh] awwwards-canvas">
+      {/* Razor-thin 2px Obsidian Reading Progress Rail (AI for Devs / premotio craft) */}
+      {!prefersReduced && (
+        <motion.div
+          style={{ scaleX }}
+          aria-hidden="true"
+          className="fixed top-0 left-0 right-0 z-50 h-[2px] origin-left bg-ink pointer-events-none"
+        />
+      )}
 
-        {/* Optional sticky top bar */}
+      <div className="mx-auto flex min-h-[100dvh] w-full max-w-[480px] flex-col bg-surface sm:border-x sm:border-line">
+        {/* NFR-08 演示标识 */}
+        <DemoBanner compactText />
+
+        {/* Frosted gallery sticky top header */}
         {(title || showBack || headerRight) && (
-          <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between border-b border-[#E8EAED] bg-[#FFFFFF]/95 px-2 backdrop-blur-xs">
+          <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between glass-topbar px-2">
             <div className="flex min-w-0 items-center gap-1">
               {showBack && (
                 <button
                   type="button"
                   onClick={handleBack}
                   aria-label="返回上一页"
-                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#202124] transition-colors hover:bg-[#F1F3F4] active:bg-[#E8EAED]"
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink transition-colors duration-[150ms] hover:bg-subtle active:bg-line"
                 >
-                  <ArrowLeft className="h-5 w-5" strokeWidth={2} />
+                  <ArrowLeft className="h-5 w-5" strokeWidth={1.8} />
                 </button>
               )}
               {title && (
-                <h1 className="truncate px-1 text-[18px] font-medium leading-6 text-[#202124]">
+                <h1 className="truncate px-1 text-[17px] font-semibold leading-6 text-ink">
                   {title}
                 </h1>
               )}
             </div>
             {headerRight && (
-              <div className="flex shrink-0 items-center pr-2">
-                {headerRight}
-              </div>
+              <div className="flex shrink-0 items-center pr-2">{headerRight}</div>
             )}
           </header>
         )}
 
         {/* Main scrollable sheet body */}
-        <main className={cn('flex-1 px-4 py-5', bottomBar && 'pb-28', className)}>
+        <motion.main
+          initial={prefersReduced ? false : { opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: prefersReduced ? 0.01 : 0.3, ease: [0.16, 1, 0.3, 1] }}
+          className={cn('flex-1 px-5 pt-5 pb-8', className)}
+        >
           {children}
-        </main>
+        </motion.main>
 
-        {/* Optional sticky bottom bar */}
+        {/* Frosted sticky bottom CTA dock */}
         {bottomBar && (
-          <div className="safe-bottom sticky bottom-0 z-20 border-t border-[#E8EAED] bg-[#FFFFFF]/96 px-4 pt-3 backdrop-blur-xs">
+          <div className="sticky bottom-0 z-20 glass-dock px-5 pt-3 pb-safe">
             {bottomBar}
           </div>
         )}

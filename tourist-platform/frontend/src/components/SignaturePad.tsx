@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { PenLine, RotateCcw } from 'lucide-react';
+import { tokens } from '../styles/tokens';
 
 interface SignaturePadProps {
   onChange: (dataUrl: string | null) => void;
@@ -24,7 +25,7 @@ export function SignaturePad({ onChange }: SignaturePadProps) {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.lineWidth = 2.4;
-    ctx.strokeStyle = '#202124';
+    ctx.strokeStyle = tokens.ink;
   }, []);
 
   const getPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -89,7 +90,7 @@ export function SignaturePad({ onChange }: SignaturePadProps) {
     if (!canvas || !ctx) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.save();
-    ctx.strokeStyle = '#202124';
+    ctx.strokeStyle = tokens.ink;
     ctx.lineWidth = 2.4;
     ctx.beginPath();
     // Draw a neat stylized cursive stroke representing "林"
@@ -123,30 +124,30 @@ export function SignaturePad({ onChange }: SignaturePadProps) {
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <span className="text-[14px] font-medium text-[#202124]">
+        <span className="text-[14px] font-medium text-ink">
           手写确认签字（模拟）
         </span>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={handleDemoSignature}
-            className="inline-flex min-h-[36px] items-center gap-1 rounded-full px-3 text-[13px] font-medium text-[#1A73E8] hover:bg-[#E8F0FE]"
+            className="inline-flex h-11 min-h-[44px] items-center gap-1.5 rounded-md border border-brand-200 bg-brand-50 px-3.5 text-[14px] font-medium text-brand-600 transition-colors duration-[140ms] hover:bg-brand-100"
           >
-            <PenLine className="h-3.5 w-3.5" />
+            <PenLine className="h-4 w-4" />
             <span>示例签字</span>
           </button>
           <button
             type="button"
             onClick={handleClear}
-            className="inline-flex min-h-[36px] items-center gap-1 rounded-full px-3 text-[13px] font-medium text-[#5F6368] hover:bg-[#F1F3F4]"
+            className="inline-flex h-11 min-h-[44px] items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3.5 text-[14px] font-medium text-ink-2 transition-colors duration-[140ms] hover:bg-subtle hover:text-ink"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
+            <RotateCcw className="h-4 w-4" />
             <span>清除</span>
           </button>
         </div>
       </div>
 
-      <div className="relative overflow-hidden rounded-xl border border-[#DADCE0] bg-[#F8F9FA]">
+      <div className="relative overflow-hidden rounded-xl border border-line-strong bg-canvas">
         <canvas
           ref={canvasRef}
           onPointerDown={handlePointerDown}
@@ -156,7 +157,7 @@ export function SignaturePad({ onChange }: SignaturePadProps) {
           className="block h-[148px] w-full touch-none cursor-crosshair"
         />
         {!hasStroke && (
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-[#5F6368]">
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-ink-2">
             <span className="text-[14px]">请在此区域手写签名</span>
             <span className="mt-0.5 text-[12px]">演示样例 · 不构成法律意见</span>
           </div>

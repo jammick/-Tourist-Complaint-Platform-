@@ -1,4 +1,5 @@
 import { SearchX } from 'lucide-react';
+import { Button } from './ui/Button';
 
 interface EmptyStateProps {
   title?: string;
@@ -15,19 +16,15 @@ export function EmptyState({
 }: EmptyStateProps) {
   return (
     <div className="flex flex-col items-center justify-center py-16 px-6 text-center">
-      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#F1F3F4] text-[#5F6368]">
+      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-line bg-subtle text-ink-2">
         <SearchX className="h-5 w-5" />
       </div>
-      <h3 className="text-[15px] font-medium text-[#202124]">{title}</h3>
-      <p className="mt-1 max-w-sm text-[13px] text-[#5F6368]">{description}</p>
+      <h3 className="text-[16px] font-semibold text-ink">{title}</h3>
+      <p className="mt-1 max-w-sm text-[14px] text-ink-2">{description}</p>
       {actionLabel && onAction && (
-        <button
-          type="button"
-          onClick={onAction}
-          className="mt-4 rounded-lg border border-[#DADCE0] bg-white px-4 py-1.5 text-[13px] font-medium text-[#1A73E8] hover:bg-[#F8F9FA] transition-colors"
-        >
+        <Button variant="secondary" size="md" onClick={onAction} className="mt-4">
           {actionLabel}
-        </button>
+        </Button>
       )}
     </div>
   );

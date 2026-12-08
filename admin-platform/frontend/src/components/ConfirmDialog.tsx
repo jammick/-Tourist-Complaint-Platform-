@@ -2,6 +2,7 @@ import { useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { AlertTriangle, X } from 'lucide-react';
 import { cn } from '../utils/cn';
+import { Button } from './ui/Button';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -15,6 +16,7 @@ interface ConfirmDialogProps {
   onConfirm: (reason: string) => void;
 }
 
+// Spec §6.7: Irreversible operations require mandatory reason & danger-outline button (primary stays safe path)
 export function ConfirmDialog({
   open,
   onOpenChange,
@@ -51,27 +53,27 @@ export function ConfirmDialog({
   return (
     <Dialog.Root open={open} onOpenChange={handleClose}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-[#202124]/40 data-[state=open]:animate-in data-[state=closed]:animate-out" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[92vw] max-w-[460px] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-[#DADCE0] bg-white p-6 shadow-[0_8px_24px_rgba(32,33,36,0.2)]">
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-ink/40" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[92vw] max-w-[460px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-line-strong bg-surface p-6 shadow-lg">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-3">
               {danger && (
-                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FCE8E6] text-[#C5221F]">
+                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-danger-line bg-danger-bg text-danger">
                   <AlertTriangle className="h-4 w-4" />
                 </div>
               )}
               <div>
-                <Dialog.Title className="text-[16px] font-medium text-[#202124]">
+                <Dialog.Title className="text-[16px] font-semibold text-ink">
                   {title}
                 </Dialog.Title>
-                <Dialog.Description className="mt-1 text-[13px] text-[#5F6368] leading-relaxed">
+                <Dialog.Description className="mt-1 text-[14px] text-ink-2 leading-relaxed">
                   {description}
                 </Dialog.Description>
               </div>
             </div>
             <Dialog.Close
               aria-label="关闭"
-              className="rounded-full p-1 text-[#5F6368] hover:bg-[#F1F3F4]"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-sm text-ink-2 hover:bg-subtle"
             >
               <X className="h-4 w-4" />
             </Dialog.Close>
@@ -79,8 +81,8 @@ export function ConfirmDialog({
 
           {requireReason && (
             <div className="mt-4">
-              <label className="block text-[13px] font-medium text-[#202124] mb-1.5">
-                操作理由 <span className="text-[#C5221F]">*</span>
+              <label className="block text-[14px] font-medium text-ink mb-1.5">
+                操作理由 <span className="text-danger">*</span>
               </label>
               <textarea
                 rows={3}
@@ -89,37 +91,29 @@ export function ConfirmDialog({
                 onBlur={() => setTouched(true)}
                 placeholder={reasonPlaceholder}
                 className={cn(
-                  'w-full rounded-lg border px-3 py-2 text-[14px] text-[#202124] placeholder:text-[#5F6368] focus:outline-none focus:ring-2 focus:ring-[#1A73E8]',
-                  touched && isInvalid ? 'border-[#C5221F]' : 'border-[#DADCE0]'
+                  'w-full rounded-sm border px-3 py-2 text-[14px] text-ink placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-brand-600',
+                  touched && isInvalid ? 'border-danger' : 'border-line-strong',
                 )}
               />
               {touched && isInvalid && (
-                <p className="mt-1 text-[12px] text-[#C5221F]">请至少输入 4 个字的具体处理理由。</p>
+                <p className="mt-1 text-[12px] text-danger">请至少输入 4 个字的具体处理理由。</p>
               )}
             </div>
           )}
 
           <div className="mt-6 flex items-center justify-end gap-2">
             <Dialog.Close asChild>
-              <button
-                type="button"
-                className="rounded-lg px-4 py-2 text-[13px] font-medium text-[#5F6368] hover:bg-[#F1F3F4] transition-colors"
-              >
+              <Button variant="secondary" size="md">
                 取消
-              </button>
+              </Button>
             </Dialog.Close>
-            <button
-              type="button"
+            <Button
+              variant={danger ? 'danger-outline' : 'primary'}
+              size="md"
               onClick={handleSubmit}
-              className={cn(
-                'rounded-lg px-4 py-2 text-[13px] font-medium text-white transition-colors',
-                danger
-                  ? 'bg-[#C5221F] hover:bg-[#A50E0E]'
-                  : 'bg-[#1A73E8] hover:bg-[#1765CC]'
-              )}
             >
               {confirmLabel}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

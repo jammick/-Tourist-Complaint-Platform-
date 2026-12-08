@@ -1,10 +1,13 @@
 import type { ComplaintCase, District } from '../types/case';
 import { cn } from '../utils/cn';
+import { tokens } from '../styles/tokens';
 
 interface HaizhouDistrictMapProps {
   cases: ComplaintCase[];
   selectedDistrict: District | null;
   onSelectDistrict: (district: District | null) => void;
+  darkMode?: boolean;
+  className?: string;
 }
 
 interface DistrictMetric {
@@ -18,14 +21,33 @@ interface DistrictMetric {
   subLabel: string;
 }
 
+function getDistrictFill(
+  total: number,
+  maxTotal: number,
+  isSelected: boolean,
+  darkMode: boolean,
+): string {
+  if (isSelected) return darkMode ? 'hsl(0, 0%, 96%)' : 'hsl(240, 6%, 6%)';
+  const ratio = maxTotal > 0 ? total / maxTotal : 0;
+  if (darkMode) {
+    if (ratio >= 0.85) return 'hsl(240, 5%, 24%)';
+    if (ratio >= 0.65) return 'hsl(240, 5%, 18%)';
+    return 'hsl(240, 6%, 13%)';
+  }
+  if (ratio >= 0.85) return 'hsl(240, 5%, 84%)';
+  if (ratio >= 0.65) return 'hsl(240, 5%, 90%)';
+  return 'hsl(240, 5%, 96%)';
+}
+
 /**
- * Interactive SVG District Overview for Haizhou City (海州区 / 云山区 / 滨湖区).
- * Clean Google Material palette (#FFFFFF / #E8F0FE / #1A73E8), crisp & instant with zero WebGL lag.
+ * Interactive Topographic Coastal Map for Haizhou City (海州区 / 云山区 / 滨湖区).
  */
 export function HaizhouDistrictMap({
   cases,
   selectedDistrict,
   onSelectDistrict,
+  darkMode = false,
+  className,
 }: HaizhouDistrictMapProps) {
   const buildStats = (d: District) => {
     const list = cases.filter((c) => c.district === d);
@@ -65,139 +87,247 @@ export function HaizhouDistrictMap({
     },
   ];
 
+  const maxTotal = Math.max(1, ...districts.map((d) => d.total));
+
   return (
-    <div className="flex flex-col rounded-xl border border-[#DADCE0] bg-white p-5">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h2 className="text-[15px] font-medium text-[#202124]">海州市三区管辖分布</h2>
-          <p className="mt-0.5 text-[12px] text-[#5F6368]">
-            点击地图区域可联动筛选下方重点督办案件
-          </p>
+    <div className={cn('bento-shell h-full', className)}>
+      <div className="bento-card flex h-full flex-col justify-between p-5">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h2 className={cn('text-[16px] font-semibold', darkMode ? 'text-surface' : 'text-ink')}>
+              海州市三区管辖态势图
+            </h2>
+            <p className={cn('mt-0.5 text-[13px]', darkMode ? 'text-brand-200/80' : 'text-ink-2')}>
+              点击任一辖区可联动下钻全页 KPI、趋势图与重点督办案件
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className={cn('hidden sm:flex items-center gap-1.5 text-[12px]', darkMode ? 'text-brand-200/80' : 'text-ink-2')}>
+              <span>低密</span>
+              <span className="inline-flex h-2.5 gap-0.5" aria-hidden="true">
+                <span className="w-3 rounded-xs bg-brand-50 border border-brand-200" />
+                <span className="w-3 rounded-xs bg-brand-100" />
+                <span className="w-3 rounded-xs bg-brand-200" />
+                <span className="w-3 rounded-xs bg-brand-600" />
+              </span>
+              <span>高密</span>
+            </div>
+            {selectedDistrict && (
+              <button
+                type="button"
+                onClick={() => onSelectDistrict(null)}
+                className="rounded-full border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-[12px] font-semibold text-brand-700 hover:bg-brand-100"
+              >
+                恢复全市
+              </button>
+            )}
+          </div>
         </div>
-        {selectedDistrict && (
-          <button
-            type="button"
-            onClick={() => onSelectDistrict(null)}
-            className="rounded-lg border border-[#DADCE0] bg-white px-2.5 py-1 text-[12px] font-medium text-[#1A73E8] hover:bg-[#F8F9FA]"
-          >
-            查看全市
-          </button>
-        )}
-      </div>
 
-      <div className="mt-3 relative rounded-lg border border-[#E8EAED] bg-[#F8F9FA] p-2">
-        <svg
-          viewBox="0 0 490 310"
-          role="img"
-          aria-label="海州市三区旅游投诉分布交互地图"
-          className="h-[240px] w-full select-none"
+        {/* Topographic Nautical Map Frame */}
+        <div
+          className={cn(
+            'mt-3 relative flex-1 flex items-center rounded-lg overflow-hidden border p-2.5',
+            darkMode
+              ? 'border-brand-400/20 bg-navy-950/80'
+              : 'inset-well',
+          )}
         >
-          {/* Subtle coordinate grid */}
-          <defs>
-            <pattern id="g-grid" width="28" height="28" patternUnits="userSpaceOnUse">
-              <path d="M 28 0 L 0 0 0 28" fill="none" stroke="#E8EAED" strokeWidth="1" />
-            </pattern>
-          </defs>
-          <rect width="490" height="310" fill="url(#g-grid)" rx="6" />
+          <svg
+            viewBox="0 0 490 310"
+            role="img"
+            aria-label="海州市三区旅游投诉分布交互地图"
+            className="h-[252px] w-full select-none"
+          >
+            <defs>
+              <filter id="hz-map-shadow" x="-10%" y="-10%" width="125%" height="125%">
+                <feDropShadow
+                  dx="0"
+                  dy="6"
+                  stdDeviation="6"
+                  floodColor={darkMode ? 'rgba(0,0,0,0.55)' : 'rgba(12,47,87,0.14)'}
+                />
+              </filter>
+            </defs>
 
-          {/* Coastline / Lake decorative subtle label */}
-          <text x="415" y="275" fill="#5F6368" fontSize="11" textAnchor="middle">
-            海州湾（模拟）
-          </text>
+            {/* Nautical Grid & Bathymetry Contours */}
+            {[60, 120, 180, 240].map((y) => (
+              <line
+                key={y}
+                x1="12"
+                y1={y}
+                x2="478"
+                y2={y}
+                stroke={darkMode ? 'hsla(0, 0%, 100%, 0.06)' : 'hsla(240, 6%, 10%, 0.07)'}
+                strokeDasharray="3 5"
+              />
+            ))}
+            <path
+              d="M 380 18 Q 485 110 474 298 L 490 310 L 240 310 Q 345 275 398 228 Q 465 152 436 48 Z"
+              fill={darkMode ? 'hsla(0, 0%, 100%, 0.04)' : 'hsla(240, 6%, 10%, 0.04)'}
+            />
+            <path
+              d="M 284 298 Q 382 264 436 196 Q 474 136 462 56"
+              fill="none"
+              stroke={darkMode ? 'hsla(0, 0%, 100%, 0.18)' : 'hsla(240, 6%, 10%, 0.22)'}
+              strokeDasharray="4 4"
+              strokeWidth="1.2"
+            />
 
+            <text
+              x="416"
+              y="272"
+              fill={darkMode ? 'hsla(0, 0%, 100%, 0.55)' : tokens.ink2}
+              fontSize="11.5"
+              fontFamily="JetBrains Mono, monospace"
+              textAnchor="middle"
+            >
+              HAIZHOU BAY · 海州湾
+            </text>
+            <text
+              x="416"
+              y="288"
+              fill={darkMode ? 'hsla(210, 40%, 75%, 0.5)' : tokens.ink3}
+              fontSize="10"
+              fontFamily="JetBrains Mono, monospace"
+              textAnchor="middle"
+            >
+              34°36′N · 119°13′E
+            </text>
+
+            {/* District Polygons */}
+            <g filter="url(#hz-map-shadow)">
+              {districts.map((item) => {
+                const isSelected = selectedDistrict === item.district;
+                const fill = getDistrictFill(item.total, maxTotal, isSelected, darkMode);
+                return (
+                  <g
+                    key={item.district}
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isSelected}
+                    aria-label={`${item.district}，共 ${item.total} 件案件，其中临期或超期 ${item.urgent} 件`}
+                    onClick={() => onSelectDistrict(isSelected ? null : item.district)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onSelectDistrict(isSelected ? null : item.district);
+                      }
+                    }}
+                    className="cursor-pointer outline-none group"
+                  >
+                    <path
+                      d={item.path}
+                      fill={fill}
+                      stroke={
+                        isSelected
+                          ? darkMode
+                            ? 'hsl(0, 0%, 100%)'
+                            : 'hsl(240, 6%, 6%)'
+                          : darkMode
+                            ? 'hsla(0, 0%, 100%, 0.22)'
+                            : 'hsl(0, 0%, 100%)'
+                      }
+                      strokeWidth={isSelected ? 2.4 : 1.8}
+                      className="transition-[opacity,stroke] duration-[180ms] ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:opacity-90"
+                    />
+                    <text
+                      x={item.labelX}
+                      y={item.labelY - 6}
+                      textAnchor="middle"
+                      fontSize="14.5"
+                      fontWeight="700"
+                      fill={
+                        darkMode
+                          ? isSelected
+                            ? tokens.ink
+                            : tokens.surface
+                          : isSelected
+                            ? tokens.surface
+                            : tokens.ink
+                      }
+                    >
+                      {item.district}
+                    </text>
+                    <text
+                      x={item.labelX}
+                      y={item.labelY + 13}
+                      textAnchor="middle"
+                      fontSize="12"
+                      fill={
+                        darkMode
+                          ? isSelected
+                            ? tokens.ink2
+                            : 'hsla(0, 0%, 100%, 0.7)'
+                          : isSelected
+                            ? 'hsla(0, 0%, 100%, 0.8)'
+                            : tokens.ink2
+                      }
+                      className="font-num tabular-nums"
+                    >
+                      共 {item.total} 件 · 在办 {item.active}
+                    </text>
+                    {item.urgent > 0 && (
+                      <g transform={`translate(${item.labelX + 44}, ${item.labelY - 19})`}>
+                        <circle
+                          r="12"
+                          fill="hsla(0, 78%, 52%, 0.22)"
+                        />
+                        <circle r="8.5" fill={isSelected ? tokens.surface : tokens.danger} />
+                        <text
+                          y="3.8"
+                          textAnchor="middle"
+                          fontSize="11"
+                          fontWeight="700"
+                          fill={isSelected ? tokens.danger : tokens.surface}
+                          className="font-num tabular-nums"
+                        >
+                          {item.urgent}
+                        </text>
+                      </g>
+                    )}
+                  </g>
+                );
+              })}
+            </g>
+          </svg>
+        </div>
+
+        {/* Interactive District Bento Pill Cards */}
+        <div className="mt-3 grid grid-cols-3 gap-2.5">
           {districts.map((item) => {
             const isSelected = selectedDistrict === item.district;
             return (
-              <g
+              <button
                 key={item.district}
-                role="button"
-                tabIndex={0}
-                aria-pressed={isSelected}
-                aria-label={`${item.district}，共 ${item.total} 件案件，其中临期或超期 ${item.urgent} 件`}
+                type="button"
                 onClick={() => onSelectDistrict(isSelected ? null : item.district)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSelectDistrict(isSelected ? null : item.district);
-                  }
-                }}
-                className="cursor-pointer outline-none group"
-              >
-                <path
-                  d={item.path}
-                  fill={isSelected ? '#1A73E8' : '#FFFFFF'}
-                  stroke={isSelected ? '#1765CC' : '#1A73E8'}
-                  strokeWidth={isSelected ? 2.2 : 1.3}
-                  className="transition-colors duration-150 group-hover:fill-[#E8F0FE] group-focus-visible:stroke-[#041E49] group-focus-visible:stroke-[2.5]"
-                  style={isSelected ? { fill: '#1A73E8' } : undefined}
-                />
-                <text
-                  x={item.labelX}
-                  y={item.labelY - 6}
-                  textAnchor="middle"
-                  fontSize="14"
-                  fontWeight="600"
-                  fill={isSelected ? '#FFFFFF' : '#202124'}
-                >
-                  {item.district}
-                </text>
-                <text
-                  x={item.labelX}
-                  y={item.labelY + 13}
-                  textAnchor="middle"
-                  fontSize="12"
-                  fill={isSelected ? '#E8F0FE' : '#5F6368'}
-                  className="tabular-nums"
-                >
-                  共 {item.total} 件 · 在办 {item.active}
-                </text>
-                {item.urgent > 0 && (
-                  <g transform={`translate(${item.labelX + 36}, ${item.labelY - 18})`}>
-                    <circle r="7" fill={isSelected ? '#FFFFFF' : '#C5221F'} />
-                    <text
-                      y="3.5"
-                      textAnchor="middle"
-                      fontSize="10"
-                      fontWeight="600"
-                      fill={isSelected ? '#C5221F' : '#FFFFFF'}
-                      className="tabular-nums"
-                    >
-                      {item.urgent}
-                    </text>
-                  </g>
+                className={cn(
+                  'rounded-md border px-3 py-2.5 text-left transition-[border-color,background-color,transform] duration-[150ms] active:scale-[0.99]',
+                  isSelected
+                    ? darkMode
+                      ? 'border-brand-400 bg-brand-900/70 text-surface'
+                      : 'border-brand-600 bg-brand-50 shadow-2xs'
+                    : darkMode
+                      ? 'border-brand-200/15 bg-navy-950/55 hover:border-brand-400/40'
+                      : 'border-line bg-surface hover:border-brand-400 hover:bg-brand-50/35',
                 )}
-              </g>
+              >
+                <div className="flex items-center justify-between">
+                  <span className={cn('text-[14px] font-semibold', darkMode ? 'text-surface' : 'text-ink')}>
+                    {item.district}
+                  </span>
+                  <span className={cn('font-num tabular-nums text-[15px] font-bold', darkMode ? 'text-brand-200' : 'text-brand-600')}>
+                    {item.total}
+                  </span>
+                </div>
+                <p className={cn('mt-0.5 text-[12px] truncate', darkMode ? 'text-brand-200/70' : 'text-ink-2')}>
+                  {item.subLabel}
+                </p>
+              </button>
             );
           })}
-        </svg>
-      </div>
-
-      {/* Interactive district summary strip */}
-      <div className="mt-3 grid grid-cols-3 gap-2">
-        {districts.map((item) => {
-          const isSelected = selectedDistrict === item.district;
-          return (
-            <button
-              key={item.district}
-              type="button"
-              onClick={() => onSelectDistrict(isSelected ? null : item.district)}
-              className={cn(
-                'rounded-lg border px-3 py-2 text-left transition-colors',
-                isSelected
-                  ? 'border-[#1A73E8] bg-[#E8F0FE]'
-                  : 'border-[#E8EAED] bg-white hover:bg-[#F8F9FA]'
-              )}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[13px] font-medium text-[#202124]">{item.district}</span>
-                <span className="tabular-nums text-[13px] font-medium text-[#1A73E8]">
-                  {item.total}
-                </span>
-              </div>
-              <p className="mt-0.5 text-[11px] text-[#5F6368] truncate">{item.subLabel}</p>
-            </button>
-          );
-        })}
+        </div>
       </div>
     </div>
   );

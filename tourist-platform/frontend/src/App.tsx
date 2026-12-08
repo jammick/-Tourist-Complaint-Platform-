@@ -22,13 +22,12 @@ export function App() {
       </BrowserRouter>
       <Toaster
         position="top-center"
+        offset={{ top: 96 }}
+        mobileOffset={{ top: 96 }}
         toastOptions={{
-          style: {
-            borderRadius: '9999px',
-            border: '1px solid #DADCE0',
-            background: '#202124',
-            color: '#FFFFFF',
-            fontSize: '14px',
+          classNames: {
+            toast:
+              'rounded-lg border border-line bg-surface text-ink shadow-md text-[14px]',
           },
         }}
       />

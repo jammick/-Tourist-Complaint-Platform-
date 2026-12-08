@@ -1,19 +1,21 @@
 import { Camera, FileText, MessageSquare, Receipt, X } from 'lucide-react';
 import type { EvidenceItem, EvidenceKind } from '../types/complaint';
+import { EvidenceIllustration, type VisualArtworkKind } from './ui/CoastalArtwork';
 
 const KIND_META: Record<
   EvidenceKind,
-  { label: string; icon: typeof FileText; accentBg: string }
+  { label: string; icon: typeof FileText; art: VisualArtworkKind }
 > = {
-  order: { label: '订单截图', icon: FileText, accentBg: 'bg-[#E8F0FE]' },
-  receipt: { label: '支付凭证', icon: Receipt, accentBg: 'bg-[#E6F4EA]' },
-  photo: { label: '现场照片', icon: Camera, accentBg: 'bg-[#FEF7E0]' },
-  chat: { label: '沟通记录', icon: MessageSquare, accentBg: 'bg-[#F1F3F4]' },
+  order: { label: '订单', icon: FileText, art: 'order' },
+  receipt: { label: '票据', icon: Receipt, art: 'receipt' },
+  photo: { label: '实拍', icon: Camera, art: 'photo' },
+  chat: { label: '记录', icon: MessageSquare, art: 'chat' },
 };
 
 interface EvidenceCardProps {
   item: EvidenceItem;
   onRemove?: (id: string) => void;
+  compact?: boolean;
 }
 
 export function EvidenceCard({ item, onRemove }: EvidenceCardProps) {
@@ -21,49 +23,40 @@ export function EvidenceCard({ item, onRemove }: EvidenceCardProps) {
   const Icon = meta.icon;
 
   return (
-    <div className="relative flex flex-col overflow-hidden rounded-xl border border-[#DADCE0] bg-white">
-      {/* 4:3 offline visual preview */}
-      <div
-        className={`relative flex aspect-[4/3] flex-col justify-between p-3 ${meta.accentBg}`}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1 rounded-md bg-white/90 px-2 py-0.5 text-[12px] font-medium text-[#202124]">
-            <Icon className="h-3.5 w-3.5 text-[#1A73E8]" strokeWidth={2} />
-            {meta.label}
-          </span>
-          <span className="tabular-nums text-[11px] text-[#5F6368]">
-            {item.sizeLabel}
-          </span>
+    <div className="group relative flex flex-col overflow-hidden bento-card">
+      {/* 4:3 offline rich vector preview */}
+      <div className="relative aspect-[4/3] w-full overflow-hidden bg-subtle border-b border-line">
+        <div className="h-full w-full transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.04]">
+          <EvidenceIllustration kind={meta.art} />
         </div>
 
-        {/* Clean stylized mock preview lines */}
-        <div className="space-y-1.5 rounded-lg bg-white/85 p-2.5">
-          <div className="h-2 w-3/4 rounded-full bg-[#DADCE0]" />
-          <div className="h-2 w-1/2 rounded-full bg-[#E8EAED]" />
-          <p className="line-clamp-2 pt-0.5 text-[11px] leading-4 text-[#5F6368]">
-            {item.summary}
-          </p>
-        </div>
+        <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-xs bg-surface/92 backdrop-blur-md border border-surface/80 shadow-xs px-1.5 py-0.5 text-[12px] font-medium text-ink">
+          <Icon className="h-3 w-3 text-brand-600" strokeWidth={2} aria-hidden="true" />
+          <span>{meta.label}</span>
+        </span>
 
+        {/* 44x44 accessible hit area for remove action */}
         {onRemove && (
           <button
             type="button"
             onClick={() => onRemove(item.id)}
             aria-label={`移除证据：${item.title}`}
-            className="absolute top-1.5 right-1.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-[#5F6368] shadow-xs transition-colors hover:bg-[#FCE8E6] hover:text-[#C5221F]"
+            className="absolute -top-0.5 -right-0.5 inline-flex h-11 w-11 items-start justify-end p-1.5 text-ink-2 transition-colors duration-[140ms] hover:text-danger"
           >
-            <X className="h-4 w-4" strokeWidth={2} />
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-line bg-surface/95 shadow-sm">
+              <X className="h-3.5 w-3.5" strokeWidth={2} />
+            </span>
           </button>
         )}
       </div>
 
       {/* Caption footer */}
       <div className="p-2.5">
-        <p className="line-clamp-1 text-[13px] font-medium leading-5 text-[#202124]">
+        <p className="line-clamp-1 text-[13.5px] font-semibold leading-5 text-ink">
           {item.title}
         </p>
-        <p className="tabular-nums mt-0.5 text-[12px] leading-4 text-[#5F6368]">
-          {item.capturedAt}
+        <p className="font-mono-code tabular-nums mt-0.5 text-[12px] leading-4 text-ink-2">
+          {item.sizeLabel}
         </p>
       </div>
     </div>

@@ -1,4 +1,5 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
+import { motion, useReducedMotion, useScroll, useSpring } from 'motion/react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Building2,
@@ -15,6 +16,8 @@ import { ENTERPRISE_IDENTITY } from '../services/mockCases';
 import { useEnterpriseStore } from '../store/useEnterpriseStore';
 import type { InboxNavKey } from '../types/enterprise';
 import { cn } from '../utils/cn';
+import { Button } from './ui/Button';
+import { DemoBanner } from './ui/DemoBanner';
 
 interface WorkspaceLayoutProps {
   children: ReactNode;
@@ -23,8 +26,14 @@ interface WorkspaceLayoutProps {
 export function WorkspaceLayout({ children }: WorkspaceLayoutProps) {
   const navigate = useNavigate();
   const location = useLocation();
+  const navLayoutId = useId();
+  const prefersReduced = useReducedMotion();
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, { stiffness: 300, damping: 32, restDelta: 0.001 });
+
   const {
     cases,
+    initialized,
     activeNav,
     searchQuery,
     setActiveNav,
@@ -78,22 +87,27 @@ export function WorkspaceLayout({ children }: WorkspaceLayoutProps) {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8F9FA] text-[#202124]">
-      {/* 28px Understated Demo Bar */}
-      <div
-        role="banner"
-        className="h-[28px] shrink-0 bg-[#F1F3F4] border-b border-[#E8EAED] px-4 sm:px-6 flex items-center justify-between text-[12px] text-[#5F6368]"
-      >
-        <span className="truncate">演示环境 · 数据为模拟 · 企业协查端</span>
-        <span className="hidden sm:inline tabular-nums text-[#5F6368]">
-          信用代码：{ENTERPRISE_IDENTITY.creditCodeMasked} · 免登录协查模式
-        </span>
-      </div>
+    <div className="min-h-screen flex flex-col awwwards-canvas text-ink">
+      {!prefersReduced && (
+        <motion.div
+          style={{ scaleX }}
+          aria-hidden="true"
+          className="fixed top-0 left-0 right-0 z-50 h-[2px] origin-left bg-ink pointer-events-none"
+        />
+      )}
+      {/* NFR-08 演示标识 */}
+      <DemoBanner
+        rightSlot={
+          <span className="font-num tabular-nums">
+            信用代码：{ENTERPRISE_IDENTITY.creditCodeMasked} · 免登录协查模式
+          </span>
+        }
+      />
 
-      {/* 64px Google Classic Top Horizontal Navigation Bar (No Left Sidebar) */}
-      <header className="sticky top-0 z-30 h-[64px] shrink-0 bg-white border-b border-[#E8EAED] px-4 sm:px-6">
-        <div className="max-w-[1360px] mx-auto h-full flex items-center justify-between gap-4">
-          {/* Left: Brand Lockup + Inline Horizontal Top Navigation */}
+      {/* 60px Frosted Glass Top Navigation Bar */}
+      <header className="sticky top-0 z-30 h-[60px] shrink-0 glass-topbar px-4 sm:px-6">
+        <div className="max-w-[1600px] mx-auto h-full flex items-center justify-between gap-4">
+          {/* Left: Brand Lockup + Spring Pill Nav */}
           <div className="flex items-center gap-5 h-full shrink-0">
             <button
               type="button"
@@ -101,17 +115,22 @@ export function WorkspaceLayout({ children }: WorkspaceLayoutProps) {
                 setActiveNav('all');
                 navigate('/');
               }}
-              className="flex items-center gap-2.5 text-left rounded-lg py-1 hover:opacity-90 transition-opacity cursor-pointer"
+              className="group flex items-center gap-2.5 text-left rounded-md py-1 transition-opacity duration-[150ms]"
             >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1A73E8] text-white">
-                <ShieldCheck className="h-4.5 w-4.5" aria-hidden="true" />
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md btn-luminous-primary transition-transform duration-200 group-hover:scale-[1.04]">
+                <ShieldCheck className="h-4.5 w-4.5 text-surface" aria-hidden="true" />
               </span>
-              <span className="text-[16px] font-medium text-[#202124] whitespace-nowrap">
-                海州文旅 · 企业应答
-              </span>
+              <div className="leading-tight">
+                <span className="block text-[15px] font-semibold text-ink whitespace-nowrap">
+                  海州文旅 · 企业协查台
+                </span>
+                <span className="block text-[11px] font-mono-code text-ink-3 tracking-tight">
+                  HAIZHOU CIVIC RESPONSE
+                </span>
+              </div>
             </button>
 
-            <nav aria-label="工单视图导航" className="hidden sm:flex items-center gap-1 h-full">
+            <nav aria-label="工单视图导航" className="hidden sm:flex items-center gap-1 rounded-md inset-well p-1">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = !isDetailRoute && activeNav === item.key;
@@ -122,24 +141,42 @@ export function WorkspaceLayout({ children }: WorkspaceLayoutProps) {
                     onClick={() => handleNavSelect(item.key)}
                     aria-current={isActive ? 'page' : undefined}
                     className={cn(
-                      'relative h-full px-3 inline-flex items-center gap-1.5 text-[14px] whitespace-nowrap transition-colors cursor-pointer',
+                      'relative h-8 px-3 rounded-sm inline-flex items-center gap-1.5 text-[13px] whitespace-nowrap transition-colors duration-[150ms]',
                       isActive
-                        ? 'text-[#1A73E8] font-medium'
-                        : 'text-[#5F6368] hover:text-[#202124]'
+                        ? 'text-surface font-semibold'
+                        : 'text-ink-2 hover:text-ink',
                     )}
                   >
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>{item.label}</span>
-                    <span
-                      className={cn(
-                        'text-[12px] tabular-nums ml-0.5',
-                        isActive ? 'text-[#1A73E8]' : 'text-[#5F6368]'
-                      )}
-                    >
-                      {item.count}
-                    </span>
                     {isActive && (
-                      <span className="absolute bottom-0 left-2.5 right-2.5 h-[3px] rounded-t-full bg-[#1A73E8]" />
+                      <motion.span
+                        layoutId={`ent-nav-pill-${navLayoutId}`}
+                        transition={
+                          prefersReduced
+                            ? { duration: 0.01 }
+                            : { type: 'spring', stiffness: 480, damping: 36 }
+                        }
+                        className="absolute inset-0 rounded-sm bg-ink shadow-xs"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <Icon className="relative z-10 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="relative z-10">{item.label}</span>
+                    {!initialized ? (
+                      <span
+                        aria-hidden="true"
+                        className="relative z-10 ml-0.5 inline-block h-4 w-5 rounded-full bg-line animate-pulse"
+                      />
+                    ) : (
+                      <span
+                        className={cn(
+                          'relative z-10 ml-0.5 inline-flex h-4.5 min-w-[18px] items-center justify-center rounded-xs px-1 text-[11.5px] font-mono-code tabular-nums',
+                          isActive
+                            ? 'bg-surface/20 text-surface'
+                            : 'bg-surface text-ink-2 border border-line',
+                        )}
+                      >
+                        {item.count}
+                      </span>
                     )}
                   </button>
                 );
@@ -147,24 +184,24 @@ export function WorkspaceLayout({ children }: WorkspaceLayoutProps) {
             </nav>
           </div>
 
-          {/* Center: Compact Google Pill Search Bar */}
-          <div className="hidden md:flex flex-1 max-w-[400px] min-w-[180px]">
-            <div className="flex items-center h-[40px] w-full rounded-full bg-[#F1F3F4] px-3.5 transition-all duration-150 focus-within:bg-white focus-within:shadow-[0_1px_6px_rgba(32,33,36,0.22)]">
-              <Search className="h-4 w-4 text-[#5F6368] shrink-0 mr-2" aria-hidden="true" />
+          {/* Center: Recessed Search Bar */}
+          <div className="hidden md:flex flex-1 max-w-[360px] min-w-[180px]">
+            <div className="flex items-center h-9 w-full rounded-sm inset-well px-3 transition-[background,border-color,box-shadow] duration-[150ms] focus-within:border-brand-500 focus-within:bg-surface focus-within:shadow-[0_0_0_3px_rgba(21,94,170,0.12)]">
+              <Search className="h-4 w-4 text-ink-2 shrink-0 mr-2" aria-hidden="true" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => handleSearchChange(e.target.value)}
                 placeholder="搜索工单编号、事项或承办单位..."
                 aria-label="搜索涉诉工单"
-                className="w-full bg-transparent text-[14px] text-[#202124] placeholder:text-[#5F6368] focus:outline-none"
+                className="w-full bg-transparent text-[13px] text-ink placeholder:text-ink-3 focus:outline-none"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="清空搜索"
-                  className="ml-1.5 p-1 rounded-full text-[#5F6368] hover:bg-[#E8EAED] cursor-pointer"
+                  className="ml-1.5 p-1 rounded-xs text-ink-2 hover:bg-line"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -174,33 +211,28 @@ export function WorkspaceLayout({ children }: WorkspaceLayoutProps) {
 
           {/* Right: Enterprise Identity Badge & Reset */}
           <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden xl:flex items-center gap-1.5 rounded-full border border-[#DADCE0] bg-white px-3 py-1.5 text-[12px] text-[#202124]">
-              <Building2 className="h-3.5 w-3.5 text-[#1A73E8] shrink-0" aria-hidden="true" />
-              <span className="font-medium truncate max-w-[160px]">{ENTERPRISE_IDENTITY.name}</span>
+            <div className="hidden xl:flex items-center gap-1.5 rounded-sm border border-brand-200/70 bg-surface/90 shadow-2xs px-3 py-1.5 text-[13px] text-ink">
+              <Building2 className="h-4 w-4 text-brand-600 shrink-0" aria-hidden="true" />
+              <span className="font-medium truncate max-w-[180px]">{ENTERPRISE_IDENTITY.name}</span>
             </div>
 
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="md"
               onClick={handleResetDemo}
-              disabled={resetting}
+              loading={resetting}
               title="重置全部模拟答辩与工单状态"
-              className="inline-flex items-center gap-1.5 h-[36px] rounded-full border border-[#DADCE0] bg-white px-3 text-[13px] font-medium text-[#3C4043] hover:bg-[#F1F3F4] disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+              leftIcon={<RotateCcw className="h-3.5 w-3.5 text-ink-2" />}
             >
-              <RotateCcw
-                className={cn('h-3.5 w-3.5 text-[#5F6368]', resetting && 'animate-spin')}
-                aria-hidden="true"
-              />
-              <span>重置演示</span>
-            </button>
+              重置演示
+            </Button>
           </div>
         </div>
       </header>
 
-      {/* Full-Width Centered Pure-White Canvas (Zero Left Sidebar) */}
-      <main className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-6 py-5 overflow-x-hidden">
-        <div className="bg-white rounded-2xl border border-[#E8EAED] min-h-[calc(100vh-132px)] px-5 sm:px-6 py-5">
-          {children}
-        </div>
+      {/* Main Content Container */}
+      <main className="flex-1 w-full max-w-[1600px] mx-auto px-5 sm:px-6 py-3.5">
+        {children}
       </main>
     </div>
   );

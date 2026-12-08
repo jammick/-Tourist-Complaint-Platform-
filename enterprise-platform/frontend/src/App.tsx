@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { MotionConfig } from 'motion/react';
 import { Toaster } from 'sonner';
 import { WorkspaceLayout } from './components/WorkspaceLayout';
 import { CaseResponsePage } from './pages/CaseResponsePage';
@@ -17,16 +18,26 @@ export function App() {
   }, [initialized, loadCases]);
 
   return (
-    <BrowserRouter>
-      <WorkspaceLayout>
-        <Routes>
-          <Route path="/" element={<CasesInboxPage />} />
-          <Route path="/cases" element={<CasesInboxPage />} />
-          <Route path="/respond/:token" element={<CaseResponsePage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </WorkspaceLayout>
-      <Toaster position="top-right" richColors closeButton />
-    </BrowserRouter>
+    <MotionConfig reducedMotion="user">
+      <BrowserRouter>
+        <WorkspaceLayout>
+          <Routes>
+            <Route path="/" element={<CasesInboxPage />} />
+            <Route path="/cases" element={<CasesInboxPage />} />
+            <Route path="/respond/:token" element={<CaseResponsePage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </WorkspaceLayout>
+        <Toaster
+          position="bottom-right"
+          closeButton
+          toastOptions={{
+            classNames: {
+              toast: 'rounded-lg border border-line bg-surface text-ink shadow-md text-[14px]',
+            },
+          }}
+        />
+      </BrowserRouter>
+    </MotionConfig>
   );
 }
