@@ -10,7 +10,14 @@ venv/
 dist/
 dist-ssr/
 build/
+target/
 *.local
+
+# Demo runtime data
+.haizhou-demo/
+.haizhou-storage/
+*.mv.db
+*.trace.db
 
 # Logs & caches
 logs/
