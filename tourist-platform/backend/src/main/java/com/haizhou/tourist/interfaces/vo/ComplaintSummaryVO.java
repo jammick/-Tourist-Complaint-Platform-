@@ -11,8 +11,8 @@ public record ComplaintSummaryVO(
     String createdAt,
     String updatedAt,
     String district,
-    String departmentName,
     String respondentName,
     BigDecimal claimAmount,
     String complainantName,
-    String complainantPhoneMasked) {}
+    String complainantPhoneMasked,
+    String enterpriseResponseSummary) {}

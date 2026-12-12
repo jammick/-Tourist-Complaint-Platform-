@@ -22,8 +22,13 @@ spring:
     date-format: yyyy-MM-dd HH:mm:ss
     serialization:
       write-dates-as-timestamps: false
+  freemarker:
+    template-loader-path: classpath:/templates/
+    charset: UTF-8
   flyway:
-    enabled: false
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration/common
 
 mybatis-plus:
   configuration:
@@ -53,6 +58,7 @@ haizhou:
     local-root: ${HAIZHOU_STORAGE_DIR:../../.haizhou-storage}
   security:
     enterprise-token-secret: ${HAIZHOU_ENT_TOKEN_SECRET:HaizhouEnterpriseTokenSecretKey2026!}
+    workbench-api-key: ${HAIZHOU_WORKBENCH_API_KEY:haizhou-ent-workbench-key-2026}
   cors:
     allowed-origins:
       - http://localhost:5175

@@ -2,11 +2,10 @@ package com.haizhou.tourist.application.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.haizhou.tourist.domain.model.CaseStatus;
 import com.haizhou.tourist.domain.model.ComplaintCategory;
 import com.haizhou.tourist.domain.model.HaizhouDistrict;
 import com.haizhou.tourist.domain.policy.CaseNoGenerator;
-import com.haizhou.tourist.domain.policy.JurisdictionPreviewPolicy;
-import com.haizhou.tourist.domain.policy.WorkingDayCalculator;
 import com.haizhou.tourist.domain.port.AiIntakeHook;
 import com.haizhou.tourist.domain.port.PhoneCryptoPort;
 import com.haizhou.tourist.infrastructure.persistence.entity.CaseEvaluationPO;
@@ -14,31 +13,25 @@ import com.haizhou.tourist.infrastructure.persistence.entity.CaseEvidencePO;
 import com.haizhou.tourist.infrastructure.persistence.entity.CaseTimelinePO;
 import com.haizhou.tourist.infrastructure.persistence.entity.ComplaintCasePO;
 import com.haizhou.tourist.infrastructure.persistence.entity.MediationAgreementPO;
-import com.haizhou.tourist.infrastructure.persistence.entity.SysHolidayPO;
 import com.haizhou.tourist.infrastructure.persistence.mapper.CaseEvaluationMapper;
 import com.haizhou.tourist.infrastructure.persistence.mapper.CaseEvidenceMapper;
 import com.haizhou.tourist.infrastructure.persistence.mapper.CaseTimelineMapper;
 import com.haizhou.tourist.infrastructure.persistence.mapper.ComplaintCaseMapper;
 import com.haizhou.tourist.infrastructure.persistence.mapper.MediationAgreementMapper;
-import com.haizhou.tourist.infrastructure.persistence.mapper.SysHolidayMapper;
 import com.haizhou.tourist.interfaces.advice.BizException;
 import com.haizhou.tourist.interfaces.assembler.ComplaintAssembler;
 import com.haizhou.tourist.interfaces.dto.CreateComplaintReq;
 import com.haizhou.tourist.interfaces.vo.ComplaintDetailVO;
 import com.haizhou.tourist.interfaces.vo.ComplaintSummaryVO;
-import com.haizhou.tourist.interfaces.vo.DepartmentPreviewVO;
 import com.haizhou.tourist.interfaces.vo.EvidenceVO;
 import com.haizhou.tourist.interfaces.vo.PageResult;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Base64;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -56,10 +49,7 @@ public class ComplaintAppService {
   private final CaseTimelineMapper timelineMapper;
   private final MediationAgreementMapper mediationMapper;
   private final CaseEvaluationMapper evaluationMapper;
-  private final SysHolidayMapper holidayMapper;
-  private final JurisdictionPreviewPolicy jurisdictionPreviewPolicy;
   private final CaseNoGenerator caseNoGenerator;
-  private final WorkingDayCalculator workingDayCalculator;
   private final PhoneCryptoPort phoneCryptoPort;
   private final AiIntakeHook aiIntakeHook;
   private final ComplaintAssembler assembler;
@@ -72,10 +62,7 @@ public class ComplaintAppService {
       CaseTimelineMapper timelineMapper,
       MediationAgreementMapper mediationMapper,
       CaseEvaluationMapper evaluationMapper,
-      SysHolidayMapper holidayMapper,
-      JurisdictionPreviewPolicy jurisdictionPreviewPolicy,
       CaseNoGenerator caseNoGenerator,
-      WorkingDayCalculator workingDayCalculator,
       PhoneCryptoPort phoneCryptoPort,
       AiIntakeHook aiIntakeHook,
       ComplaintAssembler assembler,
@@ -86,10 +73,7 @@ public class ComplaintAppService {
     this.timelineMapper = timelineMapper;
     this.mediationMapper = mediationMapper;
     this.evaluationMapper = evaluationMapper;
-    this.holidayMapper = holidayMapper;
-    this.jurisdictionPreviewPolicy = jurisdictionPreviewPolicy;
     this.caseNoGenerator = caseNoGenerator;
-    this.workingDayCalculator = workingDayCalculator;
     this.phoneCryptoPort = phoneCryptoPort;
     this.aiIntakeHook = aiIntakeHook;
     this.assembler = assembler;
@@ -97,47 +81,35 @@ public class ComplaintAppService {
     this.enterpriseTokenSecret = enterpriseTokenSecret;
   }
 
-  public DepartmentPreviewVO previewDepartment(String districtLabel) {
-    HaizhouDistrict district = HaizhouDistrict.fromLabel(districtLabel);
-    var preview = jurisdictionPreviewPolicy.resolveDepartment(district);
-    return new DepartmentPreviewVO(
-        preview.district(),
-        preview.departmentName(),
-        preview.departmentReason(),
-        preview.departmentPhone());
-  }
-
   @Transactional
   public ComplaintDetailVO createComplaint(CreateComplaintReq req) {
     if (!Boolean.TRUE.equals(req.consentChecked())
         || req.description() == null
         || req.description().isBlank()) {
-      throw new BizException("T-4002", 400, "请勾选隐私授权声明并填写投诉事实描述");
+      throw new BizException("T-4002", 400, "请勾选隐私授权声明并填写客诉事实描述");
     }
     if (!ComplaintCategory.isValid(req.category())) {
-      throw new BizException("T-4001", 400, "不支持的投诉类型: " + req.category());
+      throw new BizException("T-4001", 400, "不支持的反馈分类: " + req.category());
     }
 
     HaizhouDistrict district = HaizhouDistrict.fromLabel(req.district());
-    var dept = jurisdictionPreviewPolicy.resolveDepartment(district);
     LocalDateTime now = LocalDateTime.now();
 
-    // V1 reserved AI hook (returns Optional.empty())
     aiIntakeHook.extractFromNarrative(req.description());
 
     String caseNo = generateUniqueCaseNo(now);
     String title =
         (req.title() != null && !req.title().isBlank())
             ? req.title().trim()
-            : req.category().trim() + "消费服务纠纷";
+            : req.category().trim() + "消费协商反馈";
     String respondent =
         (req.respondentName() != null && !req.respondentName().isBlank())
             ? req.respondentName().trim()
-            : district.getLabel() + "涉事经营单位";
+            : district.getLabel() + "涉事商户";
     String demands =
         (req.demands() != null && !req.demands().isBlank())
             ? req.demands().trim()
-            : "希望文旅部门协助调解并妥善处理。";
+            : "希望涉事商家尽快响应并与本人沟通协商解决。";
     BigDecimal claimAmount = req.claimAmount() == null ? BigDecimal.ZERO : req.claimAmount();
     LocalDate incidentDate = parseIncidentDate(req.incidentDate(), now.toLocalDate());
 
@@ -145,14 +117,11 @@ public class ComplaintAppService {
     po.setCaseNo(caseNo);
     po.setTitle(title);
     po.setCategory(req.category().trim());
-    po.setStatus("待受理");
+    po.setStatus(CaseStatus.PENDING.getLabel());
     po.setDistrict(district.getLabel());
-    po.setDepartmentName(dept.departmentName());
-    po.setDepartmentReason(dept.departmentReason());
-    po.setDepartmentPhone(dept.departmentPhone());
     po.setRespondentName(respondent);
     po.setRespondentType("涉旅经营企业");
-    po.setRespondentAddress("海州市" + district.getLabel() + "（受理后由承办部门进一步核验登记地址）");
+    po.setRespondentAddress("海州市" + district.getLabel());
     po.setIncidentDate(incidentDate);
     po.setClaimAmount(claimAmount);
     String desc = req.description().trim();
@@ -163,14 +132,12 @@ public class ComplaintAppService {
     po.setComplainantPhoneEnc(phoneCryptoPort.encrypt(req.complainantPhone()));
     po.setComplainantPhoneMasked(phoneCryptoPort.mask(req.complainantPhone()));
     po.setComplainantPhoneHash(phoneCryptoPort.hash(req.complainantPhone()));
-    LocalDateTime acceptanceDueAt = calculateAcceptanceDueAt(now);
-    int remainingHours = (int) Math.max(1L, Duration.between(now, acceptanceDueAt).toHours());
-    po.setAssigneeName("待分派");
     po.setUrgency("normal");
-    po.setTimeText("剩余 2 工作日");
-    po.setRemainingHours(remainingHours);
-    po.setDeadlineDueAt(acceptanceDueAt);
+    po.setTimeText("待商家 24h 内响应");
+    po.setRemainingHours(24);
+    po.setDeadlineDueAt(now.plusHours(24));
     po.setEnterpriseToken(signEnterpriseToken(caseNo));
+    po.setEnterpriseResponded(0);
     caseMapper.insert(po);
 
     if (req.evidences() != null) {
@@ -200,8 +167,8 @@ public class ComplaintAppService {
     tl.setActor(po.getComplainantName());
     tl.setActorRole("游客");
     tl.setActorType("tourist");
-    tl.setAction("已提交投诉，等待受理审查");
-    tl.setDetail("材料已发送至" + dept.departmentName() + "，预计 2 个工作日内告知受理结果。");
+    tl.setAction("提交直达客诉反馈");
+    tl.setDetail("反馈及证据已直达涉事企业「" + respondent + "」，等待商家 24 小时内响应协商。");
     tl.setVisibility("PUBLIC");
     tl.setIsSystem(0);
     timelineMapper.insert(tl);
@@ -272,7 +239,7 @@ public class ComplaintAppService {
         caseMapper.selectOne(
             new LambdaQueryWrapper<ComplaintCasePO>().eq(ComplaintCasePO::getCaseNo, caseNo));
     if (po == null) {
-      throw new BizException("T-4041", 404, "投诉编号不存在：" + caseNo);
+      throw new BizException("T-4041", 404, "工单编号不存在：" + caseNo);
     }
     return po;
   }
@@ -288,20 +255,6 @@ public class ComplaintAppService {
       }
     }
     return "HZ-" + UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase();
-  }
-
-  private LocalDateTime calculateAcceptanceDueAt(LocalDateTime submittedAt) {
-    List<SysHolidayPO> rows = holidayMapper.selectList(null);
-    Set<LocalDate> holidays = new HashSet<>();
-    Set<LocalDate> workdays = new HashSet<>();
-    for (SysHolidayPO row : rows) {
-      if ("HOLIDAY".equalsIgnoreCase(row.getDayType())) {
-        holidays.add(row.getHolidayDate());
-      } else if ("WORKDAY".equalsIgnoreCase(row.getDayType())) {
-        workdays.add(row.getHolidayDate());
-      }
-    }
-    return workingDayCalculator.addWorkingDays(submittedAt, 2, holidays, workdays);
   }
 
   private LocalDate parseIncidentDate(String raw, LocalDate fallback) {
@@ -327,7 +280,7 @@ public class ComplaintAppService {
       String sig = Base64.getUrlEncoder().withoutPadding().encodeToString(raw).substring(0, 16);
       return "hz-" + caseNo + "-" + sig;
     } catch (Exception ex) {
-      throw new IllegalStateException("签发企业协查令牌失败", ex);
+      throw new IllegalStateException("签发企业专链令牌失败", ex);
     }
   }
 }

@@ -42,11 +42,13 @@ interface ComplaintStore {
   applyScenarioToDraft: (scenario: DemoScenario) => void;
   clearDraft: () => void;
   addCase: (newCase: ComplaintCase) => void;
+  upsertCase: (remoteCase: ComplaintCase) => void;
   signMediation: (
     caseId: string,
     signedAt: string,
     signatureDataUrl: string,
   ) => void;
+  rejectNegotiation: (caseId: string, closedAt: string, reason: string) => void;
   saveEvaluation: (
     caseId: string,
     payload: {
@@ -56,11 +58,6 @@ interface ComplaintStore {
       comment: string;
       submittedAt: string;
     },
-  ) => void;
-  saveReviewRequest: (
-    caseId: string,
-    reason: string,
-    requestedAt: string,
   ) => void;
   resetDemoData: () => void;
 }
@@ -106,7 +103,7 @@ export const useComplaintStore = create<ComplaintStore>()(
             narrative: scenario.narrative,
             category: scenario.category,
             district: scenario.district,
-            complainantName: '林女士',
+            complainantName: '林致远',
             complainantPhone: DEMO_PHONE,
             evidences: scenario.defaultEvidenceKinds.map((kind) =>
               createEvidenceFromKind(kind, formatDateTime()),
@@ -119,8 +116,22 @@ export const useComplaintStore = create<ComplaintStore>()(
 
       addCase: (newCase) =>
         set((state) => ({
-          cases: [newCase, ...state.cases],
+          cases: [newCase, ...state.cases.filter((c) => c.id !== newCase.id)],
         })),
+
+      upsertCase: (remoteCase) =>
+        set((state) => {
+          const exists = state.cases.some((c) => c.id === remoteCase.id);
+          return {
+            cases: exists
+              ? state.cases.map((c) =>
+                  c.id === remoteCase.id
+                    ? { ...remoteCase, complainantPhone: c.complainantPhone || DEMO_PHONE }
+                    : c,
+                )
+              : [{ ...remoteCase, complainantPhone: remoteCase.complainantPhone || DEMO_PHONE }, ...state.cases],
+          };
+        }),
 
       signMediation: (caseId, signedAt, signatureDataUrl) =>
         set((state) => ({
@@ -130,8 +141,8 @@ export const useComplaintStore = create<ComplaintStore>()(
             }
             return {
               ...item,
-              status: '已结案',
-              timeInfo: { text: '按期办结', urgency: 'completed' },
+              status: '已和解',
+              timeInfo: { text: '已达成和解', urgency: 'completed' },
               updatedAt: signedAt,
               mediation: {
                 ...item.mediation,
@@ -150,8 +161,42 @@ export const useComplaintStore = create<ComplaintStore>()(
                 {
                   id: `tl-sign-${Date.now()}`,
                   time: signedAt,
-                  title: '已完成调解协议书手写确认，案件结案',
+                  title: '游客签字确认达成和解',
                   detail: `双方已确认《${item.mediation.docNo}》，约定退款 ¥${item.mediation.refundAmount} 将按协议约定原路退回。`,
+                  actor: item.complainantName,
+                  actorType: 'tourist',
+                },
+                ...item.timeline,
+              ],
+            };
+          }),
+        })),
+
+      rejectNegotiation: (caseId, closedAt, reason) =>
+        set((state) => ({
+          cases: state.cases.map((item) => {
+            if (item.id !== caseId) {
+              return item;
+            }
+            return {
+              ...item,
+              status: '未达成',
+              timeInfo: { text: '协商未达成', urgency: 'completed' },
+              updatedAt: closedAt,
+              closeReason: reason,
+              evaluation: item.evaluation ?? {
+                submitted: false,
+                speedRating: 0,
+                attitudeRating: 0,
+                resultRating: 0,
+                comment: '',
+              },
+              timeline: [
+                {
+                  id: `tl-reject-${Date.now()}`,
+                  time: closedAt,
+                  title: '游客拒绝方案并结束协商',
+                  detail: `游客选择不接受当前方案，结束本次协商（状态：未达成）。原因：${reason}`,
                   actor: item.complainantName,
                   actorType: 'tourist',
                 },
@@ -171,7 +216,6 @@ export const useComplaintStore = create<ComplaintStore>()(
               ...item,
               updatedAt: payload.submittedAt,
               evaluation: {
-                ...item.evaluation,
                 submitted: true,
                 speedRating: payload.speedRating,
                 attitudeRating: payload.attitudeRating,
@@ -183,43 +227,8 @@ export const useComplaintStore = create<ComplaintStore>()(
                 {
                   id: `tl-eval-${Date.now()}`,
                   time: payload.submittedAt,
-                  title: '已提交结案满意度评价',
-                  detail: `办理速度 ${payload.speedRating} 星 · 服务态度 ${payload.attitudeRating} 星 · 处理结果 ${payload.resultRating} 星。`,
-                  actor: item.complainantName,
-                  actorType: 'tourist',
-                },
-                ...item.timeline,
-              ],
-            };
-          }),
-        })),
-
-      saveReviewRequest: (caseId, reason, requestedAt) =>
-        set((state) => ({
-          cases: state.cases.map((item) => {
-            if (item.id !== caseId) {
-              return item;
-            }
-            return {
-              ...item,
-              updatedAt: requestedAt,
-              evaluation: {
-                submitted: item.evaluation?.submitted ?? false,
-                speedRating: item.evaluation?.speedRating ?? 0,
-                attitudeRating: item.evaluation?.attitudeRating ?? 0,
-                resultRating: item.evaluation?.resultRating ?? 0,
-                comment: item.evaluation?.comment ?? '',
-                submittedAt: item.evaluation?.submittedAt,
-                reviewRequested: true,
-                reviewReason: reason,
-                reviewRequestedAt: requestedAt,
-              },
-              timeline: [
-                {
-                  id: `tl-review-${Date.now()}`,
-                  time: requestedAt,
-                  title: '已提交结果复核申请',
-                  detail: `复核理由：${reason}。已转交督办科室在 5 个工作日内复查回复。`,
+                  title: '游客提交协商满意度评价',
+                  detail: `响应速度 ${payload.speedRating} 星 · 沟通态度 ${payload.attitudeRating} 星 · 协商结果 ${payload.resultRating} 星。`,
                   actor: item.complainantName,
                   actorType: 'tourist',
                 },
@@ -236,7 +245,7 @@ export const useComplaintStore = create<ComplaintStore>()(
         }),
     }),
     {
-      name: 'haizhou-tourist-h5-store-v1',
+      name: 'haizhou-tourist-h5-store-v2',
     },
   ),
 );

@@ -110,13 +110,13 @@ export function extractFromNarrative(narrative: string): ExtractionResult {
   }
   if (!respondentName) {
     if (category === '酒店住宿') {
-      respondentName = '海州蓝湾观海大酒店';
+      respondentName = '海州湾蔚蓝海岸度假酒店';
     } else if (category === '景区门票与OTA') {
-      respondentName = '悠游行旅游平台（海州联票旗舰店）';
+      respondentName = '悠游行旅游平台';
     } else if (category === '旅行社与导游') {
       respondentName = '海州悦途国际旅行社';
     } else {
-      respondentName = `${district}涉事旅游经营单位`;
+      respondentName = `${district}涉事商户`;
     }
   }
 
@@ -151,10 +151,10 @@ export function extractFromNarrative(narrative: string): ExtractionResult {
       ? `要求全额退还未使用联票款项 ${claimAmount} 元，取消不合理扣费条款。`
       : '要求全额退还未使用门票款项，取消霸王拒退条款。';
     extractedFields.push('demands');
-  } else if (text.includes('强制购物') || text.includes('玉器')) {
+  } else if (text.includes('强制购物') || text.includes('玉器') || text.includes('玉镯')) {
     demands = claimAmount
-      ? `要求退货并全额退还被迫消费金额 ${claimAmount} 元，依法查处涉事旅行社及导游。`
-      : '要求安排购物退货退款，并依法查处涉事旅行社及导游违规行为。';
+      ? `要求退货并全额退还消费金额 ${claimAmount} 元，给出合理致歉与改进承诺。`
+      : '要求安排商品退货退款，并对行程服务沟通作出书面说明。';
     extractedFields.push('demands');
   }
 

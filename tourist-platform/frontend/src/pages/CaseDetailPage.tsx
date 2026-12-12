@@ -1,13 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   Building2,
   CheckCircle2,
   ChevronDown,
   Copy,
   FileCheck2,
-  Phone,
-  Scale,
   Star,
+  XCircle,
 } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -21,9 +21,11 @@ import { HaizhouCoastalPanorama } from '../components/ui/CoastalArtwork';
 import { DeadlineChip } from '../components/ui/DeadlineChip';
 import {
   confirmMediationSign,
+  fetchCaseDetailAsync,
+  rejectNegotiationAsync,
   submitCaseEvaluation,
-  submitCaseReviewRequest,
 } from '../services/complaintService';
+import { DEMO_PHONE } from '../services/mockData';
 import { useComplaintStore } from '../store/useComplaintStore';
 import { cn } from '../utils/cn';
 import { formatCurrency, maskPhone } from '../utils/format';
@@ -73,9 +75,10 @@ export function CaseDetailPage() {
   const caseItem = useComplaintStore((s) =>
     s.cases.find((item) => item.id === id),
   );
+  const upsertCase = useComplaintStore((s) => s.upsertCase);
   const signMediation = useComplaintStore((s) => s.signMediation);
+  const rejectNegotiation = useComplaintStore((s) => s.rejectNegotiation);
   const saveEvaluation = useComplaintStore((s) => s.saveEvaluation);
-  const saveReviewRequest = useComplaintStore((s) => s.saveReviewRequest);
 
   const [detailsOpen, setDetailsOpen] = useState(true);
   const [signatureData, setSignatureData] = useState<string | null>(null);
@@ -87,9 +90,22 @@ export function CaseDetailPage() {
   const [evalComment, setEvalComment] = useState('');
   const [submittingEval, setSubmittingEval] = useState(false);
 
-  const [reviewOpen, setReviewOpen] = useState(false);
-  const [reviewReason, setReviewReason] = useState('');
-  const [submittingReview, setSubmittingReview] = useState(false);
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
+  const [rejecting, setRejecting] = useState(false);
+
+  useEffect(() => {
+    if (!id) return;
+    let cancelled = false;
+    fetchCaseDetailAsync(id).then((remote) => {
+      if (!cancelled && remote) {
+        upsertCase(remote);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, upsertCase]);
 
   if (!caseItem) {
     return (
@@ -122,6 +138,8 @@ export function CaseDetailPage() {
     }
   };
 
+  const ownerPhone = caseItem.complainantPhone || DEMO_PHONE;
+
   const handleSignSubmit = async () => {
     if (!signatureData) {
       toast.error('请先在签字区手写签名，或点击“示例签字”');
@@ -129,11 +147,44 @@ export function CaseDetailPage() {
     }
     setSigning(true);
     try {
-      const res = await confirmMediationSign(signatureData);
-      signMediation(caseItem.id, res.signedAt, res.signatureDataUrl);
-      toast.success('已完成调解协议书签字确认，案件已结案');
+      const res = await confirmMediationSign(caseItem.id, ownerPhone, signatureData);
+      if (res.remoteCase) {
+        upsertCase(res.remoteCase);
+      } else {
+        signMediation(caseItem.id, res.signedAt, res.signatureDataUrl);
+      }
+      toast.success('已完成和解方案签字确认，案件已标记为已和解');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '签字提交失败');
     } finally {
       setSigning(false);
+    }
+  };
+
+  const handleRejectSubmit = async () => {
+    if (rejectReason.trim().length < 5) {
+      toast.error('请填写不少于 5 个字的不接受/终止协商理由');
+      return;
+    }
+    setRejecting(true);
+    try {
+      const res = await rejectNegotiationAsync(
+        caseItem.id,
+        ownerPhone,
+        rejectReason.trim(),
+      );
+      if (res.remoteCase) {
+        upsertCase(res.remoteCase);
+      } else {
+        rejectNegotiation(caseItem.id, res.closedAt, res.reason);
+      }
+      setRejectOpen(false);
+      setRejectReason('');
+      toast.success('已拒绝方案并结束协商，案件状态已更新为未达成');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '结束协商失败');
+    } finally {
+      setRejecting(false);
     }
   };
 
@@ -144,34 +195,28 @@ export function CaseDetailPage() {
     }
     setSubmittingEval(true);
     try {
-      const res = await submitCaseEvaluation();
-      saveEvaluation(caseItem.id, {
+      const res = await submitCaseEvaluation(caseItem.id, ownerPhone, {
         speedRating,
         attitudeRating,
         resultRating,
         comment: evalComment.trim(),
-        submittedAt: res.submittedAt,
       });
+      if (res.remoteCase) {
+        upsertCase(res.remoteCase);
+      } else {
+        saveEvaluation(caseItem.id, {
+          speedRating,
+          attitudeRating,
+          resultRating,
+          comment: evalComment.trim(),
+          submittedAt: res.submittedAt,
+        });
+      }
       toast.success('感谢您的评价，已同步归档');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '评价提交失败');
     } finally {
       setSubmittingEval(false);
-    }
-  };
-
-  const handleReviewSubmit = async () => {
-    if (reviewReason.trim().length < 6) {
-      toast.error('请填写不少于 6 个字的复核理由');
-      return;
-    }
-    setSubmittingReview(true);
-    try {
-      const res = await submitCaseReviewRequest();
-      saveReviewRequest(caseItem.id, reviewReason.trim(), res.requestedAt);
-      setReviewOpen(false);
-      setReviewReason('');
-      toast.success('复核申请已提交，督办科室将在 5 个工作日内反馈');
-    } finally {
-      setSubmittingReview(false);
     }
   };
 
@@ -212,30 +257,64 @@ export function CaseDetailPage() {
           </div>
         </section>
 
-        {/* Plain-language department Bento card */}
+        {/* Direct Enterprise Negotiation Card */}
         <div className="bento-shell">
           <section className="bento-card p-4">
             <div className="flex items-center gap-1.5 text-[13px] font-semibold text-brand-700">
               <Building2 className="h-4 w-4 text-brand-600" />
-              <span>由哪个部门处理</span>
+              <span>协商处理企业</span>
             </div>
             <div className="mt-1 text-[16px] font-semibold text-ink">
-              {caseItem.departmentName}
+              {caseItem.respondentName}
             </div>
             <p className="mt-1 text-[14px] leading-6 text-ink-2">
-              {caseItem.departmentReason}
+              {caseItem.enterpriseResponseSummary ||
+                '本案由旅游企业直连工作台负责沟通响应，承诺 24 小时内首次反馈、7 日内给出明确协商方案。'}
             </p>
-            <div className="mt-3 flex items-center gap-1.5 rounded-md inset-well px-3 py-2 text-[14px] text-ink">
-              <Phone className="h-4 w-4 text-brand-600" />
-              <span className="font-num tabular-nums font-medium">
-                咨询电话：{caseItem.departmentPhone}
-              </span>
+            <div className="mt-3 rounded-md inset-well px-3 py-2 text-[14px] text-ink-2">
+              所属区域与地址：{caseItem.district} · {caseItem.respondentAddress || '海州市合作文旅商户'}
             </div>
+            {caseItem.status === '待处理' && (
+              <div className="mt-3 border-t border-line pt-2.5">
+                <button
+                  type="button"
+                  onClick={() => setRejectOpen((v) => !v)}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 text-[13px] font-medium text-ink-2 underline-offset-4 hover:text-ink hover:underline"
+                >
+                  <XCircle className="h-3.5 w-3.5" />
+                  {rejectOpen ? '收起结束协商说明' : '暂不等待企业响应？主动结束协商（标记未达成）'}
+                </button>
+                {rejectOpen && (
+                  <div className="mt-2.5 space-y-2.5 rounded-lg inset-well p-3">
+                    <textarea
+                      rows={2}
+                      value={rejectReason}
+                      onChange={(e) => setRejectReason(e.target.value)}
+                      placeholder="请填写结束协商原因（不少于 5 个字）..."
+                      className="w-full resize-none rounded-lg border border-line-strong bg-surface p-2.5 text-[15px] leading-6 focus:border-brand-600 focus:outline-none"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <Button variant="secondary" size="md" onClick={() => setRejectOpen(false)}>
+                        取消
+                      </Button>
+                      <Button
+                        variant="danger-outline"
+                        size="md"
+                        onClick={handleRejectSubmit}
+                        loading={rejecting}
+                      >
+                        确认结束协商
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </section>
         </div>
 
-        {/* Mediation agreement + signature */}
-        {caseItem.status === '调解中' &&
+        {/* Enterprise settlement proposal + tourist sign / reject */}
+        {caseItem.status === '协商中' &&
           caseItem.mediation &&
           !caseItem.mediation.signed && (
             <div className="bento-shell bg-gradient-to-b from-brand-100/80 to-brand-50/80 border-brand-200">
@@ -247,7 +326,7 @@ export function CaseDetailPage() {
                     </span>
                     <div>
                       <h3 className="text-[16px] font-semibold text-ink">
-                        调解协议书待确认
+                        企业协商和解方案待确认
                       </h3>
                       <p className="font-mono-code text-[12px] text-ink-2">
                         {caseItem.mediation.docNo}
@@ -262,7 +341,7 @@ export function CaseDetailPage() {
                 <div className="doc-watermark space-y-2.5 rounded-lg border border-line-strong bg-surface p-3.5 text-[14px] leading-6 text-ink shadow-inner">
                   <p>{caseItem.mediation.summary}</p>
                   <div className="flex items-baseline justify-between rounded-md inset-well px-3 py-2">
-                    <span className="text-[13px] font-medium text-ink-2">约定退赔金额</span>
+                    <span className="text-[13px] font-medium text-ink-2">企业承诺退赔金额</span>
                     <span className="font-num tabular-nums text-[21px] font-bold text-success">
                       {formatCurrency(caseItem.mediation.refundAmount)}
                     </span>
@@ -271,7 +350,7 @@ export function CaseDetailPage() {
                     {caseItem.mediation.commitment}
                   </p>
                   <p className="border-t border-line pt-2 text-[12px] text-ink-3">
-                    演示样例 · 不构成法律意见
+                    演示样例 · 双方协商确认凭证
                   </p>
                 </div>
 
@@ -285,36 +364,83 @@ export function CaseDetailPage() {
                   disabled={!signatureData}
                   className="w-full"
                 >
-                  确认协议并提交签字
+                  接受方案并签字确认和解
                 </Button>
+
+                <div className="border-t border-line pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setRejectOpen((v) => !v)}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 text-[14px] font-medium text-ink-2 underline-offset-4 hover:text-ink hover:underline"
+                  >
+                    <XCircle className="h-4 w-4" />
+                    {rejectOpen ? '收起拒绝原因' : '不接受当前方案？拒绝并结束协商'}
+                  </button>
+
+                  {rejectOpen && (
+                    <div className="mt-2.5 space-y-3 rounded-lg inset-well p-3.5">
+                      <label
+                        htmlFor="reject-reason"
+                        className="block text-[14px] font-medium text-ink"
+                      >
+                        不接受原因 / 结束协商说明（必填，至少 5 字）
+                      </label>
+                      <textarea
+                        id="reject-reason"
+                        rows={3}
+                        value={rejectReason}
+                        onChange={(e) => setRejectReason(e.target.value)}
+                        placeholder="请说明退赔金额或履约方式不认可之处..."
+                        className="w-full resize-none rounded-lg border border-line-strong bg-surface p-3 text-[16px] leading-6 focus:border-brand-600 focus:outline-none"
+                      />
+                      <div className="flex justify-end gap-3">
+                        <Button
+                          variant="secondary"
+                          size="md"
+                          onClick={() => setRejectOpen(false)}
+                        >
+                          取消
+                        </Button>
+                        <Button
+                          variant="danger-outline"
+                          size="md"
+                          onClick={handleRejectSubmit}
+                          loading={rejecting}
+                        >
+                          确认拒绝并标记未达成
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </section>
             </div>
           )}
 
-        {/* Transferred */}
-        {caseItem.status === '已移送' && caseItem.transferNote && (
+        {/* Unresolved / Negotiation failed */}
+        {caseItem.status === '未达成' && (
           <div className="bento-shell">
-            <section className="bento-card border-violet-line bg-violet-bg/60 p-4">
-              <div className="flex items-center gap-2 text-[15px] font-semibold text-violet">
-                <Scale className="h-4 w-4 shrink-0" />
-                <span>已移送行政执法部门跟进</span>
+            <section className="bento-card border-danger-line bg-danger-bg/40 p-4">
+              <div className="flex items-center gap-2 text-[15px] font-semibold text-danger">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span>双方协商未达成一致</span>
               </div>
               <p className="mt-2 text-[14px] leading-6 text-ink">
-                {caseItem.transferNote}
+                {caseItem.closeReason || '双方未能就退赔或履约方案达成一致，已结束本次线上协商。'}
               </p>
             </section>
           </div>
         )}
 
-        {/* Closed -> evaluation + review request */}
-        {caseItem.status === '已结案' && (
+        {/* Closed (已和解 / 未达成) -> evaluation */}
+        {(caseItem.status === '已和解' || caseItem.status === '未达成') && (
           <div className="bento-shell">
             <section className="bento-card space-y-4 p-4">
               {caseItem.mediation?.signed && (
                 <div className="flex items-center justify-between rounded-md border border-success-line bg-success-bg px-3.5 py-2.5 text-[14px] text-success">
                   <span className="inline-flex items-center gap-1.5 font-medium">
                     <CheckCircle2 className="h-4 w-4 shrink-0" />
-                    调解协议书已于 {caseItem.mediation.signedAt} 签字确认
+                    和解方案已于 {caseItem.mediation.signedAt} 签字确认
                   </span>
                 </div>
               )}
@@ -323,26 +449,26 @@ export function CaseDetailPage() {
                 <div className="space-y-3">
                   <div>
                     <h3 className="text-[16px] font-semibold text-ink">
-                      请为本次办理进行评价
+                      请为本次协商服务进行评价
                     </h3>
                     <p className="mt-0.5 text-[14px] text-ink-2">
-                      您的反馈将帮助海州市文旅部门持续改进服务效率
+                      您的评价将帮助涉事商家持续改进服务质量与协商效率
                     </p>
                   </div>
 
                   <div className="divide-y divide-line rounded-lg inset-well px-3">
                     <StarRatingRow
-                      label="办理速度"
+                      label="响应速度"
                       value={speedRating}
                       onChange={setSpeedRating}
                     />
                     <StarRatingRow
-                      label="服务态度"
+                      label="沟通态度"
                       value={attitudeRating}
                       onChange={setAttitudeRating}
                     />
                     <StarRatingRow
-                      label="处理结果"
+                      label="协商结果"
                       value={resultRating}
                       onChange={setResultRating}
                     />
@@ -378,19 +504,19 @@ export function CaseDetailPage() {
                   </div>
                   <div className="grid grid-cols-3 gap-2 rounded-lg inset-well p-3 text-center">
                     <div>
-                      <div className="text-[12px] text-ink-2">办理速度</div>
+                      <div className="text-[12px] text-ink-2">响应速度</div>
                       <div className="font-num tabular-nums mt-0.5 text-[15px] font-semibold text-ink">
                         {caseItem.evaluation.speedRating} 星
                       </div>
                     </div>
                     <div>
-                      <div className="text-[12px] text-ink-2">服务态度</div>
+                      <div className="text-[12px] text-ink-2">沟通态度</div>
                       <div className="font-num tabular-nums mt-0.5 text-[15px] font-semibold text-ink">
                         {caseItem.evaluation.attitudeRating} 星
                       </div>
                     </div>
                     <div>
-                      <div className="text-[12px] text-ink-2">处理结果</div>
+                      <div className="text-[12px] text-ink-2">协商结果</div>
                       <div className="font-num tabular-nums mt-0.5 text-[15px] font-semibold text-ink">
                         {caseItem.evaluation.resultRating} 星
                       </div>
@@ -403,65 +529,6 @@ export function CaseDetailPage() {
                   )}
                 </div>
               )}
-
-              <div className="border-t border-line pt-3">
-                {caseItem.evaluation?.reviewRequested ? (
-                  <div className="rounded-lg border border-warning-line bg-warning-bg p-3 text-[14px] leading-6 text-warning">
-                    <div className="font-semibold">
-                      已申请结果复核（{caseItem.evaluation.reviewRequestedAt}）
-                    </div>
-                    <p className="mt-0.5 text-ink">
-                      理由：{caseItem.evaluation.reviewReason}
-                    </p>
-                  </div>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setReviewOpen((v) => !v)}
-                      className="inline-flex min-h-[44px] items-center text-[14px] font-medium text-ink-2 underline-offset-4 hover:text-ink hover:underline"
-                    >
-                      {reviewOpen ? '收起复核申请' : '对处理结果不满意？申请复核'}
-                    </button>
-
-                    {reviewOpen && (
-                      <div className="mt-2 space-y-3 rounded-lg inset-well p-3.5">
-                        <label
-                          htmlFor="review-reason"
-                          className="block text-[14px] font-medium text-ink"
-                        >
-                          复核理由（必填）
-                        </label>
-                        <textarea
-                          id="review-reason"
-                          rows={3}
-                          value={reviewReason}
-                          onChange={(e) => setReviewReason(e.target.value)}
-                          placeholder="请说明不满意的具体原因或补充新线索……"
-                          className="w-full resize-none rounded-lg border border-line-strong bg-surface p-3 text-[16px] leading-6 focus:border-brand-600 focus:outline-none"
-                        />
-                        <div className="flex justify-end gap-3">
-                          <Button
-                            variant="secondary"
-                            size="md"
-                            onClick={() => setReviewOpen(false)}
-                          >
-                            取消
-                          </Button>
-                          <Button
-                            variant="danger-outline"
-                            size="md"
-                            onClick={handleReviewSubmit}
-                            loading={submittingReview}
-                          >
-                            提交复核申请
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
             </section>
           </div>
         )}
@@ -559,7 +626,7 @@ export function CaseDetailPage() {
                 <span className="rounded-xs border border-brand-200 bg-brand-50 px-1 text-brand-600">
                   商
                 </span>{' '}
-                标记为企业答辩
+                标记为企业回应
               </span>
             </div>
             <CaseTimeline

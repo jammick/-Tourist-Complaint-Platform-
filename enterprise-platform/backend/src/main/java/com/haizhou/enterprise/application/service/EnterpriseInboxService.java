@@ -1,14 +1,17 @@
 package com.haizhou.enterprise.application.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.haizhou.enterprise.domain.model.CaseStatus;
 import com.haizhou.enterprise.infrastructure.persistence.entity.CaseEvidencePO;
 import com.haizhou.enterprise.infrastructure.persistence.entity.CaseTimelinePO;
 import com.haizhou.enterprise.infrastructure.persistence.entity.DesensitizedCasePO;
 import com.haizhou.enterprise.infrastructure.persistence.entity.EnterpriseResponsePO;
+import com.haizhou.enterprise.infrastructure.persistence.entity.MediationAgreementPO;
 import com.haizhou.enterprise.infrastructure.persistence.mapper.CaseEvidenceMapper;
 import com.haizhou.enterprise.infrastructure.persistence.mapper.CaseTimelineMapper;
 import com.haizhou.enterprise.infrastructure.persistence.mapper.DesensitizedCaseMapper;
 import com.haizhou.enterprise.infrastructure.persistence.mapper.EnterpriseResponseMapper;
+import com.haizhou.enterprise.infrastructure.persistence.mapper.MediationAgreementMapper;
 import com.haizhou.enterprise.infrastructure.security.EnterprisePrincipal;
 import com.haizhou.enterprise.interfaces.advice.BizException;
 import com.haizhou.enterprise.interfaces.assembler.EnterpriseCaseAssembler;
@@ -27,6 +30,7 @@ public class EnterpriseInboxService {
   private final CaseEvidenceMapper evidenceMapper;
   private final CaseTimelineMapper timelineMapper;
   private final EnterpriseResponseMapper responseMapper;
+  private final MediationAgreementMapper agreementMapper;
   private final EnterpriseCaseAssembler assembler;
 
   public EnterpriseInboxService(
@@ -34,49 +38,83 @@ public class EnterpriseInboxService {
       CaseEvidenceMapper evidenceMapper,
       CaseTimelineMapper timelineMapper,
       EnterpriseResponseMapper responseMapper,
+      MediationAgreementMapper agreementMapper,
       EnterpriseCaseAssembler assembler) {
     this.caseMapper = caseMapper;
     this.evidenceMapper = evidenceMapper;
     this.timelineMapper = timelineMapper;
     this.responseMapper = responseMapper;
+    this.agreementMapper = agreementMapper;
     this.assembler = assembler;
   }
 
   public EnterpriseInboxVO listInbox(
       String nav,
       String status,
+      String enterpriseName,
       String query,
       long page,
       long size,
       EnterprisePrincipal principal) {
     List<DesensitizedCasePO> all = caseMapper.selectInboxDesensitized();
-    if (principal != null && !principal.demoMode() && principal.scopedCaseNo() != null) {
+    if (principal != null && principal.scopedCaseNo() != null) {
       all = all.stream().filter(c -> principal.scopedCaseNo().equals(c.getCaseNo())).toList();
     }
 
-    long totalAll = all.size();
-    long submittedCount =
-        all.stream()
-            .filter(c -> c.getEnterpriseResponded() != null && c.getEnterpriseResponded() == 1)
+    List<String> merchants =
+        all.stream().map(DesensitizedCasePO::getRespondentName).distinct().sorted().toList();
+
+    List<DesensitizedCasePO> merchantScoped =
+        (enterpriseName != null
+                && !enterpriseName.isBlank()
+                && !"ALL".equalsIgnoreCase(enterpriseName.trim()))
+            ? all.stream().filter(c -> enterpriseName.trim().equals(c.getRespondentName())).toList()
+            : all;
+
+    long totalAll = merchantScoped.size();
+    long pendingCount =
+        merchantScoped.stream()
+            .filter(c -> CaseStatus.PENDING.getLabel().equals(c.getStatus()))
             .count();
-    long pendingCount = totalAll - submittedCount;
+    long negotiatingCount =
+        merchantScoped.stream()
+            .filter(c -> CaseStatus.NEGOTIATING.getLabel().equals(c.getStatus()))
+            .count();
+    long closedCount =
+        merchantScoped.stream()
+            .filter(
+                c ->
+                    CaseStatus.SETTLED.getLabel().equals(c.getStatus())
+                        || CaseStatus.UNSETTLED.getLabel().equals(c.getStatus()))
+            .count();
 
     List<DesensitizedCasePO> filtered =
-        all.stream()
+        merchantScoped.stream()
             .filter(
                 c -> {
-                  boolean responded =
-                      c.getEnterpriseResponded() != null && c.getEnterpriseResponded() == 1;
-                  if ("pending".equalsIgnoreCase(nav) && responded) {
+                  String currentStatus = c.getStatus();
+                  if ("pending".equalsIgnoreCase(nav)
+                      && !CaseStatus.PENDING.getLabel().equals(currentStatus)) {
                     return false;
                   }
-                  if ("submitted".equalsIgnoreCase(nav) && !responded) {
+                  if ("negotiating".equalsIgnoreCase(nav)
+                      && !CaseStatus.NEGOTIATING.getLabel().equals(currentStatus)) {
+                    return false;
+                  }
+                  if ("closed".equalsIgnoreCase(nav)
+                      && !CaseStatus.SETTLED.getLabel().equals(currentStatus)
+                      && !CaseStatus.UNSETTLED.getLabel().equals(currentStatus)) {
+                    return false;
+                  }
+                  if ("submitted".equalsIgnoreCase(nav)
+                      && !Integer.valueOf(1).equals(c.getEnterpriseResponded())) {
                     return false;
                   }
                   if (status != null
                       && !status.isBlank()
                       && !"全部".equals(status.trim())
-                      && !status.trim().equals(c.getStatus())) {
+                      && !"all".equalsIgnoreCase(status.trim())
+                      && !status.trim().equals(currentStatus)) {
                     return false;
                   }
                   if (query != null && !query.isBlank()) {
@@ -105,7 +143,8 @@ public class EnterpriseInboxService {
 
     return new EnterpriseInboxVO(
         new PageResult<>(records, filtered.size(), safePage, safeSize),
-        new Counts(totalAll, pendingCount, submittedCount));
+        new Counts(totalAll, pendingCount, negotiatingCount, closedCount),
+        merchants);
   }
 
   public EnterpriseCaseVO getCaseByToken(String token, EnterprisePrincipal principal) {
@@ -120,15 +159,19 @@ public class EnterpriseInboxService {
             new LambdaQueryWrapper<EnterpriseResponsePO>()
                 .eq(EnterpriseResponsePO::getCaseId, po.getId()));
     if (resp == null) {
-      throw new BizException("E-4041", 404, "该工单尚未生成正式答辩回执");
+      throw new BizException("E-4041", 404, "该工单尚未生成正式协商回执");
     }
     return assembler.toReceiptVO(resp);
   }
 
-  DesensitizedCasePO findByTokenAndVerifyScope(String token, EnterprisePrincipal principal) {
+  public List<DesensitizedCasePO> listAllDesensitized() {
+    return caseMapper.selectInboxDesensitized();
+  }
+
+  public DesensitizedCasePO findByTokenAndVerifyScope(String token, EnterprisePrincipal principal) {
     DesensitizedCasePO po = caseMapper.selectByTokenDesensitized(token);
     if (po == null) {
-      throw new BizException("E-4041", 404, "未找到对应的涉诉协查工单");
+      throw new BizException("E-4041", 404, "未找到对应的客诉协商工单");
     }
     if (principal != null
         && principal.scopedCaseNo() != null
@@ -148,13 +191,15 @@ public class EnterpriseInboxService {
         timelineMapper.selectList(
             new LambdaQueryWrapper<CaseTimelinePO>()
                 .eq(CaseTimelinePO::getCaseId, po.getId())
-                .in(CaseTimelinePO::getVisibility, List.of("PUBLIC", "ENTERPRISE"))
-                .orderByAsc(CaseTimelinePO::getEventTime)
-                .orderByAsc(CaseTimelinePO::getId));
-    EnterpriseResponsePO resp =
+                .orderByAsc(CaseTimelinePO::getEventTime, CaseTimelinePO::getId));
+    EnterpriseResponsePO response =
         responseMapper.selectOne(
             new LambdaQueryWrapper<EnterpriseResponsePO>()
                 .eq(EnterpriseResponsePO::getCaseId, po.getId()));
-    return assembler.toEnterpriseCaseVO(po, evidences, timeline, resp);
+    MediationAgreementPO agreement =
+        agreementMapper.selectOne(
+            new LambdaQueryWrapper<MediationAgreementPO>()
+                .eq(MediationAgreementPO::getCaseId, po.getId()));
+    return assembler.toEnterpriseCaseVO(po, evidences, timeline, response, agreement);
   }
 }

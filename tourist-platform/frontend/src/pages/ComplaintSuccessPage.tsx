@@ -8,10 +8,10 @@ import { HaizhouCoastalPanorama } from '../components/ui/CoastalArtwork';
 import { useComplaintStore } from '../store/useComplaintStore';
 
 const NEXT_STEPS = [
-  { step: '01', label: '已提交投诉并加密建档', active: true },
-  { step: '02', label: '2 个工作日内告知是否受理', active: false },
-  { step: '03', label: '调查核实与组织双方调解', active: false },
-  { step: '04', label: '办结归档与满意度回访', active: false },
+  { step: '01', label: '已提交反馈并加密直达商家', active: true },
+  { step: '02', label: '24 小时内企业响应并核实情况', active: false },
+  { step: '03', label: '在线查看方案与双方确认协商', active: false },
+  { step: '04', label: '签署和解确认与满意度评价', active: false },
 ];
 
 export function ComplaintSuccessPage() {
@@ -51,10 +51,10 @@ export function ComplaintSuccessPage() {
               <CheckCircle2 className="h-8 w-8" strokeWidth={2.2} />
             </div>
             <h2 className="mt-3 text-[22px] font-bold leading-7 text-surface">
-              投诉已正式提交
+              反馈已正式直达企业
             </h2>
             <p className="mt-1.5 max-w-[320px] text-[14.5px] leading-[1.65] text-brand-100/90">
-              受理部门将在 <strong className="font-semibold text-surface">2 个工作日内</strong> 完成审核，并通过短信告知受理结果。
+              涉事企业将在 <strong className="font-semibold text-surface">24 小时内</strong> 完成首次响应并给出沟通或和解方案。
             </p>
           </div>
         </motion.section>
@@ -62,7 +62,7 @@ export function ComplaintSuccessPage() {
         {/* Double-Bezel Monospace Case ID Card */}
         <div className="bento-shell">
           <section className="bento-card p-4">
-            <div className="text-[13px] font-medium text-ink-2">电子回执投诉编号</div>
+            <div className="text-[13px] font-medium text-ink-2">电子回执编号</div>
             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-3">
               <span className="font-mono-code text-[22px] font-bold tracking-wide text-brand-700">
                 {displayId}
@@ -82,19 +82,19 @@ export function ComplaintSuccessPage() {
           </section>
         </div>
 
-        {/* Plain-language department preview */}
+        {/* Direct Enterprise Negotiation Card */}
         {caseItem && (
           <div className="bento-shell">
             <section className="bento-card p-4">
-              <div className="text-[13px] font-medium text-brand-700">由哪个部门处理</div>
+              <div className="text-[13px] font-medium text-brand-700">协商处理对象</div>
               <div className="mt-1 text-[16px] font-semibold text-ink">
-                {caseItem.departmentName}
+                {caseItem.respondentName}
               </div>
               <p className="mt-1 text-[14px] leading-6 text-ink-2">
-                {caseItem.departmentReason}
+                该投诉已同步推送至商家端协商工作台，双方可在“我的进度详情”中直接沟通确认和解方案。
               </p>
-              <div className="font-num tabular-nums mt-2.5 border-t border-line pt-2.5 text-[14px] text-ink-2">
-                咨询电话：{caseItem.departmentPhone}
+              <div className="mt-2.5 border-t border-line pt-2.5 text-[14px] text-ink-2">
+                消费区域与门店：{caseItem.district} · {caseItem.respondentAddress || '海州市合作文旅商户'}
               </div>
             </section>
           </div>

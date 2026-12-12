@@ -15,7 +15,7 @@
     <artifactId>haizhou-enterprise-service</artifactId>
     <version>1.0.0</version>
     <name>haizhou-enterprise-service</name>
-    <description>海州市旅游投诉受理与处理平台 - 企业免登录协查应答工作台服务</description>
+    <description>海州市涉旅消费直连反馈与协商平台 - 企业协商工作台与运营看板服务</description>
 
     <properties>
         <java.version>21</java.version>
@@ -25,6 +25,8 @@
         <mybatis-plus.version>3.5.9</mybatis-plus.version>
         <mapstruct.version>1.6.3</mapstruct.version>
         <springdoc.version>2.8.5</springdoc.version>
+        <openpdf.version>2.0.3</openpdf.version>
+        <opencsv.version>5.9</opencsv.version>
         <archunit.version>1.4.0</archunit.version>
         <argLine></argLine>
     </properties>
@@ -58,6 +60,10 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-redis</artifactId>
         </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-freemarker</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>com.baomidou</groupId>
@@ -68,6 +74,24 @@
             <groupId>com.baomidou</groupId>
             <artifactId>mybatis-plus-jsqlparser</artifactId>
             <version>${mybatis-plus.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-mysql</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.github.librepdf</groupId>
+            <artifactId>openpdf</artifactId>
+            <version>${openpdf.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.opencsv</groupId>
+            <artifactId>opencsv</artifactId>
+            <version>${opencsv.version}</version>
         </dependency>
         <dependency>
             <groupId>com.mysql</groupId>

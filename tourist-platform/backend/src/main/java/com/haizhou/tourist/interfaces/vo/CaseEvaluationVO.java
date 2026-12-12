@@ -6,7 +6,4 @@ public record CaseEvaluationVO(
     int attitudeRating,
     int resultRating,
     String comment,
-    String submittedAt,
-    boolean reviewRequested,
-    String reviewReason,
-    String reviewRequestedAt) {}
+    String submittedAt) {}

@@ -11,4 +11,5 @@ public record ResponseReceiptVO(
     BigDecimal proposedAmount,
     List<UploadedAttachmentVO> attachments,
     String responderUnit,
-    boolean confirmedTruthful) {}
+    boolean confirmedTruthful,
+    int revisionNo) {}

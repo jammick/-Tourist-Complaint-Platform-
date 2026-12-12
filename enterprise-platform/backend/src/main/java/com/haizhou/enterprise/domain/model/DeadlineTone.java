@@ -16,8 +16,9 @@ public enum DeadlineTone {
     return code;
   }
 
-  public static DeadlineTone fromUrgency(String urgency, boolean responded, String status) {
-    if (responded || "已结案".equals(status) || "已移送".equals(status)) {
+  public static DeadlineTone fromUrgency(String urgency, String status) {
+    if (CaseStatus.SETTLED.getLabel().equals(status)
+        || CaseStatus.UNSETTLED.getLabel().equals(status)) {
       return COMPLETED;
     }
     if ("overdue".equalsIgnoreCase(urgency)) {

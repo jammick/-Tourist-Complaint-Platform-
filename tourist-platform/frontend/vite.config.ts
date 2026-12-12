@@ -7,5 +7,11 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    proxy: {
+      '/api/v1/tourist': {
+        target: 'http://localhost:8081',
+        changeOrigin: true,
+      },
+    },
   },
 });

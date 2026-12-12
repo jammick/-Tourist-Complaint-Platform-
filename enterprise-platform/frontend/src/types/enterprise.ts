@@ -1,9 +1,9 @@
 /**
- * 企业协查与应答端核心类型定义
- * 对应需求：A-RESP（企业应答）、BR-01（时限）、BR-03（脱敏显示）
+ * 企业协商与运营看板核心类型定义
+ * 对应需求：E-01~E-09、AI-02~AI-03、BR-01~BR-08
  */
 
-export type CaseStatus = '待受理' | '处理中' | '调解中' | '已移送' | '已结案';
+export type CaseStatus = '待处理' | '协商中' | '已和解' | '未达成';
 
 export type ResponseStatus = 'pending' | 'submitted';
 
@@ -11,16 +11,15 @@ export type DeadlineTone = 'normal' | 'warning' | 'overdue' | 'completed';
 
 export type SettlementPlan = 'full_refund' | 'partial_refund' | 'reject';
 
-export type InboxNavKey = 'all' | 'pending' | 'submitted';
+export type InboxNavKey = 'all' | 'pending' | 'negotiating' | 'closed' | 'dashboard';
 
 export interface EvidenceItem {
   id: string;
   title: string;
-  category: '订单凭证' | '现场照片' | '支付账单' | '沟通记录' | '行程合同';
+  category: '订单凭证' | '现场照片' | '支付凭据' | '沟通记录' | '行程合同' | string;
   uploadedAt: string;
   fileSize: string;
   summary: string;
-  /** 模拟凭证结构化字段，供离线预览弹窗展示 */
   previewMeta: {
     docNo: string;
     issuer: string;
@@ -55,19 +54,42 @@ export interface EnterpriseResponseReceipt {
   attachments: UploadedAttachment[];
   responderUnit: string;
   confirmedTruthful: boolean;
+  revisionNo?: number;
+}
+
+export interface AiAssist {
+  confidenceLabel: string;
+  summaryPoints: string[];
+  suggestedPlan: SettlementPlan;
+  suggestedMinAmount: number;
+  suggestedMaxAmount: number;
+  draftReply: string;
+  state: 'pending' | 'accepted' | 'modified' | 'ignored';
+  modifiedNote?: string | null;
+}
+
+export interface SettlementDoc {
+  docNo: string;
+  createdAt: string;
+  complainantName: string;
+  respondentName: string;
+  disputeSummary: string;
+  terms: string[];
+  refundAmount: number;
+  signedStatus: string;
+  touristSigned: boolean;
+  touristSignedAt?: string;
 }
 
 export interface EnterpriseCase {
   id: string;
-  /** 免登录直达链接 token，如 demo-HZ-202612-0001 */
   token: string;
   title: string;
   category: string;
   enterpriseName: string;
-  jurisdictionUnit: string;
-  handlerName: string;
+  district: string;
+  respondentAddress?: string;
   complainantName: string;
-  /** 脱敏手机号，如 138****5678 */
   complainantPhoneMasked: string;
   incidentDate: string;
   submittedAt: string;
@@ -77,15 +99,16 @@ export interface EnterpriseCase {
   deadlineText: string;
   deadlineTone: DeadlineTone;
   deadlineDueAt: string;
-  /** 简明投诉事由（已脱敏） */
   complaintSummary: string;
-  /** 游客具体诉求 */
   complainantDemand: string;
-  /** 主管部门协查提示 */
-  investigationNote: string;
+  enterpriseResponseSummary?: string | null;
+  closeReason?: string | null;
   evidences: EvidenceItem[];
   timeline: TimelineNode[];
-  receipt?: EnterpriseResponseReceipt;
+  receipt?: EnterpriseResponseReceipt | null;
+  aiAssist?: AiAssist | null;
+  settlementDoc?: SettlementDoc | null;
+  version?: number;
 }
 
 export interface SubmitResponsePayload {
@@ -94,4 +117,41 @@ export interface SubmitResponsePayload {
   proposedAmount: number;
   attachments: UploadedAttachment[];
   confirmedTruthful: boolean;
+}
+
+export interface DashboardOverview {
+  enterpriseName: string;
+  merchants: string[];
+  kpis: {
+    total: number;
+    pending: number;
+    negotiating: number;
+    settled: number;
+    unsettled: number;
+    nearDue: number;
+    overdue: number;
+    responseOnTimeRate: number;
+    settlementRate: number;
+    totalRefundAmount: number;
+  };
+  categoryStats: Array<{ name: string; value: number; hint: string }>;
+  statusSegments: Array<{ label: string; value: number; tone: string }>;
+  merchantRanks: Array<{
+    merchant: string;
+    total: number;
+    settled: number;
+    pending: number;
+    refundAmount: number;
+  }>;
+  monthlyTrends: Array<{
+    month: string;
+    incoming: number;
+    settled: number;
+    unsettled: number;
+  }>;
+  slaTracker30d: Array<{
+    dateLabel: string;
+    tone: 'success' | 'warning' | 'danger' | 'neutral';
+    tooltip: string;
+  }>;
 }

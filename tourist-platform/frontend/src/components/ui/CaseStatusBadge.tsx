@@ -1,21 +1,14 @@
 import {
   CheckCircle2,
-  ClipboardCheck,
-  FileWarning,
-  GitBranch,
+  Clock,
   Handshake,
-  Inbox,
-  PauseCircle,
-  RotateCcw,
-  Scale,
   Search,
-  Send,
   XCircle,
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from '../../utils/cn';
 
-type ToneFamily = 'info' | 'warning' | 'teal' | 'success' | 'violet' | 'neutral';
+type ToneFamily = 'warning' | 'teal' | 'success' | 'neutral';
 
 interface StatusVisual {
   family: ToneFamily;
@@ -23,27 +16,16 @@ interface StatusVisual {
 }
 
 const STATUS_MAP: Record<string, StatusVisual> = {
-  待受理: { family: 'info', icon: Inbox },
-  待补正: { family: 'warning', icon: FileWarning },
-  待分派: { family: 'info', icon: GitBranch },
-  管辖争议: { family: 'warning', icon: Scale },
-  办理中: { family: 'info', icon: Search },
-  处理中: { family: 'info', icon: Search },
-  调解中: { family: 'teal', icon: Handshake },
-  已中止: { family: 'neutral', icon: PauseCircle },
-  待结案: { family: 'teal', icon: ClipboardCheck },
-  已结案: { family: 'success', icon: CheckCircle2 },
-  不予受理: { family: 'neutral', icon: XCircle },
-  已移送: { family: 'violet', icon: Send },
-  复核中: { family: 'warning', icon: RotateCcw },
+  待处理: { family: 'neutral', icon: Clock },
+  协商中: { family: 'teal', icon: Handshake },
+  已和解: { family: 'success', icon: CheckCircle2 },
+  未达成: { family: 'warning', icon: XCircle },
 };
 
 const FAMILY_CLASSES: Record<ToneFamily, string> = {
-  info: 'bg-info-bg border-info-line text-info',
   warning: 'bg-warning-bg border-warning-line text-warning',
-  teal: 'bg-teal-bg border-teal-line text-teal',
+  teal: 'bg-ink border-ink text-surface',
   success: 'bg-success-bg border-success-line text-success',
-  violet: 'bg-violet-bg border-violet-line text-violet',
   neutral: 'bg-neutral-bg border-neutral-line text-neutral',
 };
 

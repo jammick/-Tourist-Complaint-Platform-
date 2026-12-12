@@ -1,4 +1,5 @@
--- Haizhou Tourism Complaint Platform Core Schema (Schema Owner: haizhou-admin-service)
+-- Haizhou Tourism Consumer Direct Resolution Platform Core Schema
+-- Schema Owner: haizhou-enterprise-service (:8083)
 -- Compatible with MySQL 8.0+ and H2 (MODE=MySQL;DATABASE_TO_LOWER=TRUE)
 
 CREATE TABLE t_complaint_case (
@@ -8,9 +9,6 @@ CREATE TABLE t_complaint_case (
     category                    VARCHAR(32)    NOT NULL,
     status                      VARCHAR(16)    NOT NULL,
     district                    VARCHAR(16)    NOT NULL,
-    department_name             VARCHAR(64)    NOT NULL,
-    department_reason           VARCHAR(300)   NOT NULL DEFAULT '',
-    department_phone            VARCHAR(32)    NOT NULL,
     respondent_name             VARCHAR(128)   NOT NULL,
     respondent_type             VARCHAR(32)    NOT NULL DEFAULT '涉旅经营企业',
     respondent_address          VARCHAR(255)   NOT NULL DEFAULT '',
@@ -23,20 +21,14 @@ CREATE TABLE t_complaint_case (
     complainant_phone_enc       VARCHAR(255)   NOT NULL,
     complainant_phone_masked    VARCHAR(24)    NOT NULL,
     complainant_phone_hash      VARCHAR(64)    NOT NULL,
-    assignee_name               VARCHAR(64)    NOT NULL DEFAULT '',
     urgency                     VARCHAR(16)    NOT NULL DEFAULT 'normal',
-    time_text                   VARCHAR(32)    NOT NULL DEFAULT '剩余 2 工作日',
-    remaining_hours             INT            NOT NULL DEFAULT 48,
+    time_text                   VARCHAR(32)    NOT NULL DEFAULT '待商家 24h 内响应',
+    remaining_hours             INT            NOT NULL DEFAULT 24,
     deadline_due_at             DATETIME       NOT NULL,
-    clock_paused                TINYINT(1)     NOT NULL DEFAULT 0,
-    clock_paused_at             DATETIME       NULL,
-    clock_pause_reason          VARCHAR(255)   NULL,
-    paused_total_seconds        BIGINT         NOT NULL DEFAULT 0,
     enterprise_token            VARCHAR(96)    NOT NULL,
     enterprise_responded        TINYINT(1)     NOT NULL DEFAULT 0,
     enterprise_response_summary VARCHAR(500)   NULL,
-    investigation_note          VARCHAR(500)   NULL,
-    transfer_note               VARCHAR(500)   NULL,
+    close_reason                VARCHAR(500)   NULL,
     ai_ext_json                 TEXT           NULL,
     version                     INT            NOT NULL DEFAULT 0,
     deleted                     TINYINT(1)     NOT NULL DEFAULT 0,
@@ -47,7 +39,7 @@ CREATE TABLE t_complaint_case (
 );
 
 CREATE INDEX idx_case_status_urgency ON t_complaint_case (status, urgency, remaining_hours);
-CREATE INDEX idx_case_district_status ON t_complaint_case (district, status);
+CREATE INDEX idx_case_respondent_status ON t_complaint_case (respondent_name, status);
 CREATE INDEX idx_case_phone_hash ON t_complaint_case (complainant_phone_hash);
 
 CREATE TABLE t_complaint_draft (
@@ -127,6 +119,7 @@ CREATE TABLE t_enterprise_response (
     proposed_amount    DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
     attachments_json   TEXT           NULL,
     confirmed_truthful TINYINT(1)     NOT NULL DEFAULT 1,
+    revision_no        INT            NOT NULL DEFAULT 1,
     submitted_at       DATETIME       NOT NULL,
     version            INT            NOT NULL DEFAULT 0,
     deleted            TINYINT(1)     NOT NULL DEFAULT 0,
@@ -145,7 +138,7 @@ CREATE TABLE t_mediation_agreement (
     dispute_summary       VARCHAR(500)   NOT NULL,
     terms_json            TEXT           NOT NULL,
     refund_amount         DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
-    signed_status         VARCHAR(16)    NOT NULL DEFAULT '待签章',
+    signed_status         VARCHAR(16)    NOT NULL DEFAULT '待确认',
     tourist_signed        TINYINT(1)     NOT NULL DEFAULT 0,
     tourist_signed_at     DATETIME       NULL,
     signature_storage_key VARCHAR(255)   NULL,
@@ -159,21 +152,18 @@ CREATE TABLE t_mediation_agreement (
 );
 
 CREATE TABLE t_case_evaluation (
-    id                  BIGINT       PRIMARY KEY,
-    case_id             BIGINT       NOT NULL,
-    speed_rating        INT          NOT NULL DEFAULT 0,
-    attitude_rating     INT          NOT NULL DEFAULT 0,
-    result_rating       INT          NOT NULL DEFAULT 0,
-    comment             VARCHAR(500) NOT NULL DEFAULT '',
-    submitted           TINYINT(1)   NOT NULL DEFAULT 0,
-    submitted_at        DATETIME     NULL,
-    review_requested    TINYINT(1)   NOT NULL DEFAULT 0,
-    review_reason       VARCHAR(500) NULL,
-    review_requested_at DATETIME     NULL,
-    version             INT          NOT NULL DEFAULT 0,
-    deleted             TINYINT(1)   NOT NULL DEFAULT 0,
-    created_at          DATETIME     NOT NULL,
-    updated_at          DATETIME     NOT NULL,
+    id              BIGINT       PRIMARY KEY,
+    case_id         BIGINT       NOT NULL,
+    speed_rating    INT          NOT NULL DEFAULT 0,
+    attitude_rating INT          NOT NULL DEFAULT 0,
+    result_rating   INT          NOT NULL DEFAULT 0,
+    comment         VARCHAR(500) NOT NULL DEFAULT '',
+    submitted       TINYINT(1)   NOT NULL DEFAULT 0,
+    submitted_at    DATETIME     NULL,
+    version         INT          NOT NULL DEFAULT 0,
+    deleted         TINYINT(1)   NOT NULL DEFAULT 0,
+    created_at      DATETIME     NOT NULL,
+    updated_at      DATETIME     NOT NULL,
     CONSTRAINT uk_eval_case UNIQUE (case_id)
 );
 
@@ -196,14 +186,3 @@ CREATE TABLE t_audit_log (
 
 CREATE INDEX idx_audit_case_time ON t_audit_log (case_id, created_at);
 CREATE INDEX idx_audit_action_time ON t_audit_log (action_type, created_at);
-
-CREATE TABLE t_sys_holiday (
-    id           BIGINT      PRIMARY KEY,
-    holiday_date DATE        NOT NULL,
-    day_type     VARCHAR(16) NOT NULL,
-    remark       VARCHAR(64) NOT NULL DEFAULT '',
-    deleted      TINYINT(1)  NOT NULL DEFAULT 0,
-    created_at   DATETIME    NOT NULL,
-    updated_at   DATETIME    NOT NULL,
-    CONSTRAINT uk_holiday_date UNIQUE (holiday_date)
-);

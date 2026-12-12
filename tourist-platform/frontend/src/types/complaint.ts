@@ -1,4 +1,4 @@
-export type CaseStatus = '待受理' | '处理中' | '调解中' | '已移送' | '已结案';
+export type CaseStatus = '待处理' | '协商中' | '已和解' | '未达成';
 
 export type TimeUrgency = 'normal' | 'near_due' | 'overdue' | 'completed';
 
@@ -13,8 +13,8 @@ export type ComplaintCategory =
   | '酒店住宿'
   | '景区门票与OTA'
   | '旅行社与导游'
-  | '旅游交通'
-  | '餐饮购物';
+  | '餐饮购物'
+  | '旅游交通';
 
 export type EvidenceKind = 'order' | 'receipt' | 'photo' | 'chat';
 
@@ -33,7 +33,7 @@ export interface TimelineNode {
   title: string;
   detail: string;
   actor: string;
-  actorType: 'system' | 'department' | 'enterprise' | 'tourist';
+  actorType: 'system' | 'enterprise' | 'tourist';
 }
 
 export interface MediationProposal {
@@ -54,9 +54,6 @@ export interface CaseEvaluation {
   resultRating: number;
   comment: string;
   submittedAt?: string;
-  reviewRequested?: boolean;
-  reviewReason?: string;
-  reviewRequestedAt?: string;
 }
 
 export interface ComplaintCase {
@@ -68,9 +65,6 @@ export interface ComplaintCase {
   createdAt: string;
   updatedAt: string;
   district: HaizhouDistrict;
-  departmentName: string;
-  departmentReason: string;
-  departmentPhone: string;
   respondentName: string;
   respondentAddress: string;
   incidentDate: string;
@@ -79,11 +73,13 @@ export interface ComplaintCase {
   demands: string;
   complainantName: string;
   complainantPhone: string;
+  complainantPhoneMasked?: string;
+  enterpriseResponseSummary?: string;
+  closeReason?: string;
   evidences: EvidenceItem[];
   timeline: TimelineNode[];
   mediation?: MediationProposal;
   evaluation?: CaseEvaluation;
-  transferNote?: string;
 }
 
 export interface ComplaintDraft {
@@ -115,23 +111,22 @@ export interface DemoScenario {
 }
 
 export const ALL_STATUSES: readonly CaseStatus[] = [
-  '待受理',
-  '处理中',
-  '调解中',
-  '已移送',
-  '已结案',
-] as const;
+  '待处理',
+  '协商中',
+  '已和解',
+  '未达成',
+];
 
 export const ALL_DISTRICTS: readonly HaizhouDistrict[] = [
   '海州区',
   '云山区',
   '滨湖区',
-] as const;
+];
 
 export const ALL_CATEGORIES: readonly ComplaintCategory[] = [
   '酒店住宿',
   '景区门票与OTA',
   '旅行社与导游',
-  '旅游交通',
   '餐饮购物',
-] as const;
+  '旅游交通',
+];

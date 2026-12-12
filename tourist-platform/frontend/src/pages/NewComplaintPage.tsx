@@ -41,7 +41,6 @@ import { cn } from '../utils/cn';
 import {
   formatCurrency,
   formatDateTime,
-  getDepartmentByDistrict,
   maskPhone,
 } from '../utils/format';
 
@@ -64,7 +63,7 @@ const EVIDENCE_OPTIONS: { kind: EvidenceKind; label: string; hint: string }[] = 
 const DISTRICT_OPTIONS = ALL_DISTRICTS.map((d) => ({
   value: d,
   label: d,
-  hint: getDepartmentByDistrict(d).departmentName,
+  hint: `${d}涉事企业直连`,
 }));
 
 const CATEGORY_OPTIONS = ALL_CATEGORIES.map((c) => ({
@@ -226,7 +225,6 @@ export function NewComplaintPage() {
     toast.success('草稿已清空');
   };
 
-  const deptPreview = getDepartmentByDistrict(draft.district);
   const currentStepMeta = STEPS.find((s) => s.id === draft.step) ?? STEPS[0];
 
   const bottomBar = (
@@ -647,7 +645,7 @@ export function NewComplaintPage() {
                     <Lock className="h-4 w-4 text-brand-600" />
                     <span>个人联系信息</span>
                   </div>
-                  <span className="text-[12px] text-ink-2">仅受理部门可见</span>
+                  <span className="text-[12px] text-ink-2">脱敏后同步涉事商家</span>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3">
@@ -685,7 +683,7 @@ export function NewComplaintPage() {
                       onChange={(e) =>
                         updateDraft({ complainantPhone: e.target.value })
                       }
-                      placeholder="用于接收受理与调解进度短信"
+                      placeholder="用于接收企业响应与协商进度短信"
                       className="font-num tabular-nums h-12 w-full rounded-lg border border-line-strong bg-surface px-3.5 text-[16px] focus:border-brand-600 focus:outline-none"
                     />
                   </div>
@@ -733,18 +731,18 @@ export function NewComplaintPage() {
           <div>
             <h2 className="text-[18px] font-semibold text-ink">请核对投诉信息</h2>
             <p className="mt-1 text-[15px] leading-[1.7] text-ink-2">
-              提交后将自动分派至对应区域文旅部门，您可在“查询办理进度”中随时跟进。
+              提交后将直达对应涉事企业协商工作台，您可在“查询办理进度”中随时跟进。
             </p>
           </div>
 
           <div className="bento-shell">
             <div className="bento-card p-4">
-              <div className="text-[13px] font-semibold text-brand-700">预计由哪个部门处理</div>
+              <div className="text-[13px] font-semibold text-brand-700">直连协商处理企业</div>
               <div className="mt-1 text-[16px] font-semibold text-ink">
-                {deptPreview.departmentName}
+                {draft.respondentName.trim() || '涉事旅游商家'} · {draft.district}
               </div>
               <p className="mt-1 text-[14px] leading-6 text-ink-2">
-                {deptPreview.departmentReason}
+                投诉提交后将直达商家专属协商工作台，企业须在 24 小时内首次响应并给出沟通或和解方案。
               </p>
             </div>
           </div>
@@ -788,12 +786,12 @@ export function NewComplaintPage() {
             <div className="py-3">
               <dt className="text-[13px] text-ink-2">主要诉求</dt>
               <dd className="mt-0.5 text-[14px] leading-6 text-ink">
-                {draft.demands || '协助调解处理'}
+                {draft.demands || '协商退赔或妥善处理'}
               </dd>
             </div>
             <div className="py-3">
               <dt className="text-[13px] text-ink-2">
-                联系人（仅受理部门可见）
+                联系人（脱敏同步与短信通知）
               </dt>
               <dd className="font-num tabular-nums mt-0.5 text-[14px] text-ink">
                 {draft.complainantName} · {maskPhone(draft.complainantPhone)}
@@ -817,7 +815,7 @@ export function NewComplaintPage() {
                 />
               </span>
               <span className="text-[14px] leading-6 text-ink pt-1">
-                我确认所填情况属实，同意文旅主管部门为办理本案之必要核实相关订单与联系涉事企业，并知悉本平台为演示模拟环境。
+                我确认所填情况属实，同意平台为核实消费事实与开展线上协商之必要将脱敏案情同步至涉事企业，并知悉本平台为演示模拟环境。
               </span>
             </label>
             <div className="pl-9">
@@ -890,10 +888,10 @@ export function NewComplaintPage() {
       >
         <div className="space-y-3 text-[14px] leading-[1.7] text-ink-2">
           <p>
-            1. 为核实旅游纠纷事实与联系处理进展，海州市文化和旅游主管部门将依据《旅游投诉处理办法》收集您填写的姓名、联系方式、订单及凭证信息。
+            1. 为核实旅游消费纠纷事实并开展线上协商，平台将收集您填写的姓名、联系方式、订单号及消费凭证信息，直达对应涉事企业协商工作台。
           </p>
           <p>
-            2. 您的个人手机号及身份证件信息在面向涉事企业协同核查与公示界面默认做脱敏处理，仅本案授权受理与调解人员因履职需要可审计调阅明文。
+            2. 您的个人手机号默认在展示列表与商家端预览视图中做脱敏处理，仅本案核实联系与结果通知时按需使用，不对无关第三方公开。
           </p>
           <p>
             3. 当前系统为毕业设计/竞赛演示环境，所有数据均保存在本地浏览器模拟状态中，不向任何真实外部机构发送请求。

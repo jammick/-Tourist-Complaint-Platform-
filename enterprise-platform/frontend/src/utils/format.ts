@@ -26,8 +26,11 @@ export function formatTimestamp(date: Date = new Date()): string {
 
 export function generateReceiptNo(caseId: string): string {
   const suffix = caseId.replace(/[^0-9]/g, '').slice(-4) || '0000';
-  const rand = String(Math.floor(100 + Math.random() * 900));
-  return `HZ-RC-202612-${suffix}-${rand}`;
+  const now = new Date();
+  const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
+    now.getDate(),
+  ).padStart(2, '0')}`;
+  return `HZ-RESP-${ymd}-${suffix}`;
 }
 
 export function getSettlementPlanLabel(plan: SettlementPlan): string {
@@ -37,6 +40,6 @@ export function getSettlementPlanLabel(plan: SettlementPlan): string {
     case 'partial_refund':
       return '部分退赔';
     case 'reject':
-      return '不同意退赔';
+      return '拒绝退赔';
   }
 }

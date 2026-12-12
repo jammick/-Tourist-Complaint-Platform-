@@ -8,11 +8,11 @@ spring:
     driver-class-name: org.h2.Driver
     username: sa
     password: ""
-  sql:
-    init:
-      mode: always
-      schema-locations: classpath:test-schema.sql
-      data-locations: classpath:test-data.sql
+  flyway:
+    enabled: true
+    locations:
+      - classpath:db/migration/common
+      - classpath:db/migration/demo
   cache:
     type: caffeine
     caffeine:

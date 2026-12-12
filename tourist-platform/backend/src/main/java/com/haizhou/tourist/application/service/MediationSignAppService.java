@@ -1,6 +1,7 @@
 package com.haizhou.tourist.application.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.haizhou.tourist.domain.model.CaseStatus;
 import com.haizhou.tourist.domain.port.PhoneCryptoPort;
 import com.haizhou.tourist.domain.port.StorageProvider;
 import com.haizhou.tourist.infrastructure.persistence.entity.CaseTimelinePO;
@@ -12,9 +13,9 @@ import com.haizhou.tourist.infrastructure.persistence.mapper.MediationAgreementM
 import com.haizhou.tourist.infrastructure.security.TouristPrincipal;
 import com.haizhou.tourist.interfaces.advice.BizException;
 import com.haizhou.tourist.interfaces.dto.MediationSignReq;
+import com.haizhou.tourist.interfaces.dto.RejectNegotiationReq;
 import com.haizhou.tourist.interfaces.vo.ComplaintDetailVO;
 import java.io.ByteArrayInputStream;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.UUID;
@@ -48,16 +49,13 @@ public class MediationSignAppService {
   }
 
   @Transactional
-  public ComplaintDetailVO signMediation(
+  public ComplaintDetailVO confirmNegotiation(
       String caseNo, MediationSignReq req, TouristPrincipal principal) {
     ComplaintCasePO po = complaintAppService.findByCaseNoOrThrow(caseNo);
-    if (principal == null
-        || principal.phone() == null
-        || !phoneCryptoPort.hash(principal.phone()).equals(po.getComplainantPhoneHash())) {
-      throw new BizException("T-4031", 403, "仅投诉人本人可签署调解协议书");
-    }
-    if (!"调解中".equals(po.getStatus())) {
-      throw new BizException("T-4092", 409, "当前案件状态（" + po.getStatus() + "）不支持在线签字确认调解书");
+    assertOwner(po, principal, "仅反馈人本人可签署和解协议书");
+
+    if (!CaseStatus.NEGOTIATING.getLabel().equals(po.getStatus())) {
+      throw new BizException("T-4092", 409, "当前工单状态（" + po.getStatus() + "）不支持签字确认和解方案");
     }
 
     MediationAgreementPO mediation =
@@ -65,10 +63,10 @@ public class MediationSignAppService {
             new LambdaQueryWrapper<MediationAgreementPO>()
                 .eq(MediationAgreementPO::getCaseId, po.getId()));
     if (mediation == null) {
-      throw new BizException("T-4092", 409, "本案尚未生成电子调解协议书");
+      throw new BizException("T-4092", 409, "涉事企业尚未发出可签署的电子和解协议");
     }
     if (Integer.valueOf(1).equals(mediation.getTouristSigned())) {
-      throw new BizException("T-4091", 409, "调解协议书已完成签字，请勿重复提交");
+      throw new BizException("T-4091", 409, "和解协议已完成签字，请勿重复提交");
     }
 
     byte[] sigBytes = decodeSignatureBytes(req.signatureDataUrl());
@@ -81,33 +79,94 @@ public class MediationSignAppService {
     mediation.setTouristSignedAt(now);
     mediation.setSignatureStorageKey(storageKey);
     mediation.setSignatureDataUrl(req.signatureDataUrl().trim());
-    mediation.setSignedStatus("已达成");
+    mediation.setSignedStatus("已签署");
     if (mediationMapper.updateById(mediation) == 0) {
-      throw new OptimisticLockingFailureException("调解协议书版本冲突");
+      throw new OptimisticLockingFailureException("和解协议版本冲突");
     }
 
-    po.setStatus("已结案");
-    po.setTimeText("按期办结");
-    po.setUrgency("normal");
+    po.setStatus(CaseStatus.SETTLED.getLabel());
+    po.setTimeText("已达成和解");
+    po.setUrgency("completed");
     po.setRemainingHours(0);
     if (caseMapper.updateById(po) == 0) {
-      throw new OptimisticLockingFailureException("案件状态版本冲突");
+      throw new OptimisticLockingFailureException("工单版本冲突");
     }
 
+    appendTouristTimeline(
+        po.getId(),
+        po.getComplainantName() + "（" + principal.phoneMasked() + "）",
+        "游客签字确认达成和解",
+        "已核对并签署《协商和解协议书》（" + mediation.getDocNo() + "），双方协商已达成和解。",
+        now);
+
+    return complaintAppService.getComplaintDetail(caseNo);
+  }
+
+  @Transactional
+  public ComplaintDetailVO rejectNegotiation(
+      String caseNo, RejectNegotiationReq req, TouristPrincipal principal) {
+    ComplaintCasePO po = complaintAppService.findByCaseNoOrThrow(caseNo);
+    assertOwner(po, principal, "仅反馈人本人可拒绝方案或结束协商");
+
+    if (!CaseStatus.PENDING.getLabel().equals(po.getStatus())
+        && !CaseStatus.NEGOTIATING.getLabel().equals(po.getStatus())) {
+      throw new BizException("T-4092", 409, "当前工单已处于终态（" + po.getStatus() + "），不可重复操作");
+    }
+
+    MediationAgreementPO mediation =
+        mediationMapper.selectOne(
+            new LambdaQueryWrapper<MediationAgreementPO>()
+                .eq(MediationAgreementPO::getCaseId, po.getId()));
+    if (mediation != null && !Integer.valueOf(1).equals(mediation.getTouristSigned())) {
+      mediation.setSignedStatus("已作废");
+      if (mediationMapper.updateById(mediation) == 0) {
+        throw new OptimisticLockingFailureException("和解协议版本冲突");
+      }
+    }
+
+    String reason = req.reason().trim();
+    LocalDateTime now = LocalDateTime.now();
+    po.setStatus(CaseStatus.UNSETTLED.getLabel());
+    po.setCloseReason(reason);
+    po.setTimeText("协商未达成");
+    po.setUrgency("completed");
+    po.setRemainingHours(0);
+    if (caseMapper.updateById(po) == 0) {
+      throw new OptimisticLockingFailureException("工单版本冲突");
+    }
+
+    appendTouristTimeline(
+        po.getId(),
+        po.getComplainantName() + "（" + principal.phoneMasked() + "）",
+        "游客拒绝方案并结束协商",
+        "游客未接受当前方案，结束本次直连协商（状态：未达成）。原因：" + reason,
+        now);
+
+    return complaintAppService.getComplaintDetail(caseNo);
+  }
+
+  private void assertOwner(ComplaintCasePO po, TouristPrincipal principal, String message) {
+    if (principal == null
+        || principal.phone() == null
+        || !phoneCryptoPort.hash(principal.phone()).equals(po.getComplainantPhoneHash())) {
+      throw new BizException("T-4031", 403, message);
+    }
+  }
+
+  private void appendTouristTimeline(
+      Long caseId, String actor, String action, String detail, LocalDateTime now) {
     CaseTimelinePO tl = new CaseTimelinePO();
     tl.setTimelineUid("tl-" + UUID.randomUUID().toString().replace("-", "").substring(0, 10));
-    tl.setCaseId(po.getId());
+    tl.setCaseId(caseId);
     tl.setEventTime(now);
-    tl.setActor(po.getComplainantName() + "（" + principal.phoneMasked() + "）");
+    tl.setActor(actor);
     tl.setActorRole("游客");
     tl.setActorType("tourist");
-    tl.setAction("游客在线签署调解协议书并结案");
-    tl.setDetail("投诉人已核对调解方案并完成电子签名（文号：" + mediation.getDocNo() + "），案件自动流转至已结案。");
+    tl.setAction(action);
+    tl.setDetail(detail);
     tl.setVisibility("PUBLIC");
     tl.setIsSystem(0);
     timelineMapper.insert(tl);
-
-    return complaintAppService.getComplaintDetail(caseNo);
   }
 
   private byte[] decodeSignatureBytes(String dataUrl) {
@@ -120,6 +179,6 @@ public class MediationSignAppService {
         throw new BizException("T-4001", 400, "签名图片编码格式无效");
       }
     }
-    return trimmed.getBytes(StandardCharsets.UTF_8);
+    throw new BizException("T-4001", 400, "请提交有效的 PNG 电子签名数据");
   }
 }

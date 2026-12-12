@@ -22,9 +22,6 @@ public class ComplaintCasePO {
   private String category;
   private String status;
   private String district;
-  private String departmentName;
-  private String departmentReason;
-  private String departmentPhone;
   private String respondentName;
   private String respondentType;
   private String respondentAddress;
@@ -37,13 +34,14 @@ public class ComplaintCasePO {
   private String complainantPhoneEnc;
   private String complainantPhoneMasked;
   private String complainantPhoneHash;
-  private String assigneeName;
   private String urgency;
   private String timeText;
   private Integer remainingHours;
   private LocalDateTime deadlineDueAt;
   private String enterpriseToken;
-  private String transferNote;
+  private Integer enterpriseResponded;
+  private String enterpriseResponseSummary;
+  private String closeReason;
   private String aiExtJson;
 
   @Version private Integer version;
@@ -102,30 +100,6 @@ public class ComplaintCasePO {
 
   public void setDistrict(String district) {
     this.district = district;
-  }
-
-  public String getDepartmentName() {
-    return departmentName;
-  }
-
-  public void setDepartmentName(String departmentName) {
-    this.departmentName = departmentName;
-  }
-
-  public String getDepartmentReason() {
-    return departmentReason;
-  }
-
-  public void setDepartmentReason(String departmentReason) {
-    this.departmentReason = departmentReason;
-  }
-
-  public String getDepartmentPhone() {
-    return departmentPhone;
-  }
-
-  public void setDepartmentPhone(String departmentPhone) {
-    this.departmentPhone = departmentPhone;
   }
 
   public String getRespondentName() {
@@ -224,14 +198,6 @@ public class ComplaintCasePO {
     this.complainantPhoneHash = complainantPhoneHash;
   }
 
-  public String getAssigneeName() {
-    return assigneeName;
-  }
-
-  public void setAssigneeName(String assigneeName) {
-    this.assigneeName = assigneeName;
-  }
-
   public String getUrgency() {
     return urgency;
   }
@@ -272,12 +238,28 @@ public class ComplaintCasePO {
     this.enterpriseToken = enterpriseToken;
   }
 
-  public String getTransferNote() {
-    return transferNote;
+  public Integer getEnterpriseResponded() {
+    return enterpriseResponded;
   }
 
-  public void setTransferNote(String transferNote) {
-    this.transferNote = transferNote;
+  public void setEnterpriseResponded(Integer enterpriseResponded) {
+    this.enterpriseResponded = enterpriseResponded;
+  }
+
+  public String getEnterpriseResponseSummary() {
+    return enterpriseResponseSummary;
+  }
+
+  public void setEnterpriseResponseSummary(String enterpriseResponseSummary) {
+    this.enterpriseResponseSummary = enterpriseResponseSummary;
+  }
+
+  public String getCloseReason() {
+    return closeReason;
+  }
+
+  public void setCloseReason(String closeReason) {
+    this.closeReason = closeReason;
   }
 
   public String getAiExtJson() {

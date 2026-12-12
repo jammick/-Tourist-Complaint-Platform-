@@ -27,11 +27,13 @@ public class EnterpriseInboxController {
   public Result<EnterpriseInboxVO> listInbox(
       @RequestParam(defaultValue = "all") String nav,
       @RequestParam(required = false) String status,
+      @RequestParam(required = false) String enterpriseName,
       @RequestParam(required = false, name = "q") String query,
       @RequestParam(defaultValue = "1") long page,
       @RequestParam(defaultValue = "20") long size,
       @AuthenticationPrincipal EnterprisePrincipal principal) {
-    return Result.ok(inboxService.listInbox(nav, status, query, page, size, principal));
+    return Result.ok(
+        inboxService.listInbox(nav, status, enterpriseName, query, page, size, principal));
   }
 
   @GetMapping("/by-token/{token}")

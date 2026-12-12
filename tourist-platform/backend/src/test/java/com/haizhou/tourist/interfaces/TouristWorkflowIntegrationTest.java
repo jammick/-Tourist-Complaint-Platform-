@@ -10,12 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.haizhou.tourist.domain.policy.WorkingDayCalculator;
 import com.haizhou.tourist.domain.port.SmsProvider;
 import com.haizhou.tourist.infrastructure.sms.AliyunSmsProvider;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -36,6 +32,8 @@ import org.springframework.test.web.servlet.MvcResult;
 @ActiveProfiles("test")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class TouristWorkflowIntegrationTest {
+
+  private static String createdCaseNo;
 
   @Autowired private MockMvc mockMvc;
   @Autowired private ObjectMapper objectMapper;
@@ -97,13 +95,7 @@ class TouristWorkflowIntegrationTest {
 
   @Test
   @Order(2)
-  void shouldCreateComplaintIdempotentlyAndFilterInternalTimeline() throws Exception {
-    mockMvc
-        .perform(get("/api/v1/tourist/complaints/department-preview").param("district", "滨湖区"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.departmentPhone").value("0518-88032301"));
-
-    // Consent missing -> T-4002
+  void shouldCreateDirectEnterpriseComplaintIdempotentlyWithoutPlainPhone() throws Exception {
     mockMvc
         .perform(
             post("/api/v1/tourist/complaints")
@@ -125,15 +117,16 @@ class TouristWorkflowIntegrationTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(body))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.data.status").value("待受理"))
+            .andExpect(jsonPath("$.data.status").value("待处理"))
             .andExpect(jsonPath("$.data.complainantPhoneMasked").value("138****5678"))
             .andReturn();
-    String createdId =
+    createdCaseNo =
         objectMapper
             .readTree(first.getResponse().getContentAsString())
             .path("data")
             .path("id")
             .asText();
+    assertThat(createdCaseNo).matches("^HZ-\\d{6}-\\d{4}$");
     assertThat(first.getResponse().getContentAsString()).doesNotContain("13812345678");
 
     MvcResult replay =
@@ -151,45 +144,94 @@ class TouristWorkflowIntegrationTest {
             .path("data")
             .path("id")
             .asText();
-    assertThat(replayId).isEqualTo(createdId);
+    assertThat(replayId).isEqualTo(createdCaseNo);
 
-    // Query by phone hash
+    // Query by phone hash (newly created complaint for 13812345678)
     mockMvc
         .perform(get("/api/v1/tourist/complaints").param("phone", "13812345678"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.total").value(1));
 
-    // Seed case HZ-202612-0001 has an INTERNAL timeline entry tl-102 that MUST be hidden from
-    // tourist!
     MvcResult detail0001 =
         mockMvc
             .perform(get("/api/v1/tourist/complaints/HZ-202612-0001"))
             .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("协商中"))
+            .andExpect(jsonPath("$.data.mediation.docNo").value("HZ-SETTLE-202612-0001"))
             .andReturn();
-    String detailJson = detail0001.getResponse().getContentAsString();
-    assertThat(detailJson).doesNotContain("完成初审信息提取");
-    assertThat(detailJson).doesNotContain("13819205678");
+    assertThat(detail0001.getResponse().getContentAsString()).doesNotContain("13819205678");
   }
 
   @Test
   @Order(3)
-  void shouldRequireJwtToSignMediationEvaluateAndRequestReview() throws Exception {
-    // Unauthenticated sign -> 401 T-4011
+  void shouldSupportConfirmSignRejectNegotiationAndEvaluate() throws Exception {
     mockMvc
         .perform(
-            post("/api/v1/tourist/complaints/HZ-202612-0004/mediation/sign")
+            post("/api/v1/tourist/complaints/HZ-202612-0001/negotiation/confirm")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"signatureDataUrl\":\"data:image/png;base64,iVBORw0KGgo=\"}"))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("T-4011"));
 
-    // Obtain JWT
+    // Seed case HZ-202612-0001 belongs to 13819205678
+    MvcResult seedVerifyRes =
+        mockMvc
+            .perform(
+                post("/api/v1/tourist/auth/verify")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"phone\":\"13819205678\",\"code\":\"123456\"}"))
+            .andExpect(status().isOk())
+            .andReturn();
+    String seedOwnerToken =
+        objectMapper
+            .readTree(seedVerifyRes.getResponse().getContentAsString())
+            .path("data")
+            .path("accessToken")
+            .asText();
+
+    // Sign agreement on HZ-202612-0001 -> 已和解
+    mockMvc
+        .perform(
+            post("/api/v1/tourist/complaints/HZ-202612-0001/negotiation/confirm")
+                .header("Authorization", "Bearer " + seedOwnerToken)
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"signatureDataUrl\":\"data:image/png;base64,iVBORw0KGgo=\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.status").value("已和解"))
+        .andExpect(jsonPath("$.data.mediation.signed").value(true));
+
+    // Evaluate 已和解
+    mockMvc
+        .perform(
+            post("/api/v1/tourist/complaints/HZ-202612-0001/evaluation")
+                .header("Authorization", "Bearer " + seedOwnerToken)
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"speedRating\":5,\"attitudeRating\":5,\"resultRating\":5,\"comment\":\"直连协商响应很快\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.evaluation.submitted").value(true));
+
+    // Duplicate evaluation -> T-4091
+    mockMvc
+        .perform(
+            post("/api/v1/tourist/complaints/HZ-202612-0001/evaluation")
+                .header("Authorization", "Bearer " + seedOwnerToken)
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"speedRating\":4,\"attitudeRating\":4,\"resultRating\":4,\"comment\":\"重复评价\"}"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("T-4091"));
+
+    // Newly created case belongs to 13812345678
     MvcResult verifyRes =
         mockMvc
             .perform(
                 post("/api/v1/tourist/auth/verify")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"phone\":\"13766014490\",\"code\":\"123456\"}"))
+                    .content("{\"phone\":\"13812345678\",\"code\":\"123456\"}"))
             .andExpect(status().isOk())
             .andReturn();
     String token =
@@ -199,58 +241,34 @@ class TouristWorkflowIntegrationTest {
             .path("accessToken")
             .asText();
 
-    // Sign mediation on case 0004 (currently 调解中)
+    // Reject newly created case -> 未达成
     mockMvc
         .perform(
-            post("/api/v1/tourist/complaints/HZ-202612-0004/mediation/sign")
+            post("/api/v1/tourist/complaints/" + createdCaseNo + "/negotiation/reject")
                 .header("Authorization", "Bearer " + token)
                 .header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"signatureDataUrl\":\"data:image/png;base64,iVBORw0KGgo=\"}"))
+                .content("{\"reason\":\"暂不接受当前条件，决定结束本次协商。\"}"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.status").value("已结案"))
-        .andExpect(jsonPath("$.data.mediation.signed").value(true));
+        .andExpect(jsonPath("$.data.status").value("未达成"))
+        .andExpect(jsonPath("$.data.closeReason").value("暂不接受当前条件，决定结束本次协商。"));
 
-    // Submit evaluation
+    // Evaluate 未达成 case -> permitted
     mockMvc
         .perform(
-            post("/api/v1/tourist/complaints/HZ-202612-0004/evaluation")
+            post("/api/v1/tourist/complaints/" + createdCaseNo + "/evaluation")
                 .header("Authorization", "Bearer " + token)
                 .header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
-                    "{\"speedRating\":5,\"attitudeRating\":5,\"resultRating\":5,\"comment\":\"办理高效\"}"))
+                    "{\"speedRating\":3,\"attitudeRating\":3,\"resultRating\":2,\"comment\":\"未能达成一致\"}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.evaluation.submitted").value(true));
-
-    // Duplicate evaluation with different Idempotency-Key -> T-4091
-    mockMvc
-        .perform(
-            post("/api/v1/tourist/complaints/HZ-202612-0004/evaluation")
-                .header("Authorization", "Bearer " + token)
-                .header("Idempotency-Key", UUID.randomUUID().toString())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    "{\"speedRating\":4,\"attitudeRating\":4,\"resultRating\":4,\"comment\":\"再次评价\"}"))
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("T-4091"));
-
-    // Submit review request on closed case
-    mockMvc
-        .perform(
-            post("/api/v1/tourist/complaints/HZ-202612-0004/review-request")
-                .header("Authorization", "Bearer " + token)
-                .header("Idempotency-Key", UUID.randomUUID().toString())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"reviewReason\":\"希望进一步核实退票时效\"}"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.evaluation.reviewRequested").value(true));
   }
 
   @Test
   @Order(4)
   void shouldAllowDraftResaveAfterDeleteBlockIdorAndSupportProdAliyunSmsBean() throws Exception {
-    // 1. Delete & re-save draft with same X-Client-Key must NOT hit DuplicateKeyException
     mockMvc
         .perform(
             put("/api/v1/tourist/drafts/current")
@@ -271,8 +289,6 @@ class TouristWorkflowIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.step").value(2));
 
-    // 2. Another tourist phone MUST be blocked (403 T-4031) from signing/evaluating/reviewing 0004
-    // or 0007
     MvcResult otherVerify =
         mockMvc
             .perform(
@@ -290,10 +306,19 @@ class TouristWorkflowIntegrationTest {
 
     mockMvc
         .perform(
-            post("/api/v1/tourist/complaints/HZ-202612-0008/mediation/sign")
+            post("/api/v1/tourist/complaints/HZ-202612-0008/negotiation/confirm")
                 .header("Authorization", "Bearer " + otherToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"signatureDataUrl\":\"data:image/png;base64,iVBORw0KGgo=\"}"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("T-4031"));
+
+    mockMvc
+        .perform(
+            post("/api/v1/tourist/complaints/HZ-202612-0008/negotiation/reject")
+                .header("Authorization", "Bearer " + otherToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"非本人恶意尝试结束他人协商\"}"))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("T-4031"));
 
@@ -306,23 +331,6 @@ class TouristWorkflowIntegrationTest {
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("T-4031"));
 
-    mockMvc
-        .perform(
-            post("/api/v1/tourist/complaints/HZ-202612-0007/review-request")
-                .header("Authorization", "Bearer " + otherToken)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"reviewReason\":\"非本人尝试恶意提交复核申请\"}"))
-        .andExpect(status().isForbidden())
-        .andExpect(jsonPath("$.code").value("T-4031"));
-
-    // 3. WorkingDayCalculator skips weekend + holiday and honors workday
-    WorkingDayCalculator calc = new WorkingDayCalculator();
-    LocalDateTime due =
-        calc.addWorkingDays(
-            LocalDateTime.of(2026, 12, 4, 15, 0), 2, Set.of(LocalDate.of(2026, 12, 7)), Set.of());
-    assertThat(due).isEqualTo(LocalDateTime.of(2026, 12, 9, 15, 0));
-
-    // 4. prod haizhou.sms.type=aliyun resolves AliyunSmsProvider cleanly
     new ApplicationContextRunner()
         .withUserConfiguration(AliyunSmsProvider.class)
         .withPropertyValues("haizhou.sms.type=aliyun")

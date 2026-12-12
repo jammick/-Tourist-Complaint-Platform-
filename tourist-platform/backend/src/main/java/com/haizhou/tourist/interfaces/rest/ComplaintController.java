@@ -8,10 +8,9 @@ import com.haizhou.tourist.infrastructure.security.TouristPrincipal;
 import com.haizhou.tourist.interfaces.dto.CreateComplaintReq;
 import com.haizhou.tourist.interfaces.dto.EvaluationReq;
 import com.haizhou.tourist.interfaces.dto.MediationSignReq;
-import com.haizhou.tourist.interfaces.dto.ReviewRequestReq;
+import com.haizhou.tourist.interfaces.dto.RejectNegotiationReq;
 import com.haizhou.tourist.interfaces.vo.ComplaintDetailVO;
 import com.haizhou.tourist.interfaces.vo.ComplaintSummaryVO;
-import com.haizhou.tourist.interfaces.vo.DepartmentPreviewVO;
 import com.haizhou.tourist.interfaces.vo.PageResult;
 import com.haizhou.tourist.interfaces.vo.Result;
 import jakarta.validation.Valid;
@@ -47,11 +46,6 @@ public class ComplaintController {
     return Result.ok(complaintAppService.createComplaint(req));
   }
 
-  @GetMapping("/department-preview")
-  public Result<DepartmentPreviewVO> previewDepartment(@RequestParam String district) {
-    return Result.ok(complaintAppService.previewDepartment(district));
-  }
-
   @GetMapping
   public Result<PageResult<ComplaintSummaryVO>> listComplaints(
       @RequestParam(required = false) String keyword,
@@ -68,12 +62,21 @@ public class ComplaintController {
   }
 
   @Idempotent
-  @PostMapping("/{caseNo}/mediation/sign")
-  public Result<ComplaintDetailVO> signMediation(
+  @PostMapping({"/{caseNo}/negotiation/confirm", "/{caseNo}/mediation/sign"})
+  public Result<ComplaintDetailVO> confirmNegotiation(
       @PathVariable String caseNo,
       @Valid @RequestBody MediationSignReq req,
       @AuthenticationPrincipal TouristPrincipal principal) {
-    return Result.ok(mediationSignAppService.signMediation(caseNo, req, principal));
+    return Result.ok(mediationSignAppService.confirmNegotiation(caseNo, req, principal));
+  }
+
+  @Idempotent
+  @PostMapping("/{caseNo}/negotiation/reject")
+  public Result<ComplaintDetailVO> rejectNegotiation(
+      @PathVariable String caseNo,
+      @Valid @RequestBody RejectNegotiationReq req,
+      @AuthenticationPrincipal TouristPrincipal principal) {
+    return Result.ok(mediationSignAppService.rejectNegotiation(caseNo, req, principal));
   }
 
   @Idempotent
@@ -83,14 +86,5 @@ public class ComplaintController {
       @Valid @RequestBody EvaluationReq req,
       @AuthenticationPrincipal TouristPrincipal principal) {
     return Result.ok(evaluationAppService.submitEvaluation(caseNo, req, principal));
-  }
-
-  @Idempotent
-  @PostMapping("/{caseNo}/review-request")
-  public Result<ComplaintDetailVO> submitReviewRequest(
-      @PathVariable String caseNo,
-      @Valid @RequestBody ReviewRequestReq req,
-      @AuthenticationPrincipal TouristPrincipal principal) {
-    return Result.ok(evaluationAppService.submitReviewRequest(caseNo, req, principal));
   }
 }

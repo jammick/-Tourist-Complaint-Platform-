@@ -22,9 +22,6 @@ public class CaseEvaluationPO {
   private String comment;
   private Integer submitted;
   private LocalDateTime submittedAt;
-  private Integer reviewRequested;
-  private String reviewReason;
-  private LocalDateTime reviewRequestedAt;
 
   @Version private Integer version;
 
@@ -98,30 +95,6 @@ public class CaseEvaluationPO {
 
   public void setSubmittedAt(LocalDateTime submittedAt) {
     this.submittedAt = submittedAt;
-  }
-
-  public Integer getReviewRequested() {
-    return reviewRequested;
-  }
-
-  public void setReviewRequested(Integer reviewRequested) {
-    this.reviewRequested = reviewRequested;
-  }
-
-  public String getReviewReason() {
-    return reviewReason;
-  }
-
-  public void setReviewReason(String reviewReason) {
-    this.reviewReason = reviewReason;
-  }
-
-  public LocalDateTime getReviewRequestedAt() {
-    return reviewRequestedAt;
-  }
-
-  public void setReviewRequestedAt(LocalDateTime reviewRequestedAt) {
-    this.reviewRequestedAt = reviewRequestedAt;
   }
 
   public Integer getVersion() {

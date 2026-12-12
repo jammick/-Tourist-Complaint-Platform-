@@ -56,9 +56,10 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.POST, "/api/v1/tourist/complaints")
                     .permitAll()
                     .requestMatchers(
+                        "/api/v1/tourist/complaints/*/negotiation/confirm",
+                        "/api/v1/tourist/complaints/*/negotiation/reject",
                         "/api/v1/tourist/complaints/*/mediation/sign",
-                        "/api/v1/tourist/complaints/*/evaluation",
-                        "/api/v1/tourist/complaints/*/review-request")
+                        "/api/v1/tourist/complaints/*/evaluation")
                     .authenticated()
                     .anyRequest()
                     .denyAll())

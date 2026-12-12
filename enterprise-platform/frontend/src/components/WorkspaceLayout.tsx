@@ -2,9 +2,11 @@ import { type ReactNode, useId, useState } from 'react';
 import { motion, useReducedMotion, useScroll, useSpring } from 'motion/react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
+  BarChart3,
   Building2,
   CheckCircle2,
   Clock,
+  Handshake,
   Inbox,
   RotateCcw,
   Search,
@@ -12,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { ENTERPRISE_IDENTITY } from '../services/mockCases';
+import { ENTERPRISE_PERSPECTIVE_ALL } from '../services/mockCases';
 import { useEnterpriseStore } from '../store/useEnterpriseStore';
 import type { InboxNavKey } from '../types/enterprise';
 import { cn } from '../utils/cn';
@@ -33,9 +35,12 @@ export function WorkspaceLayout({ children }: WorkspaceLayoutProps) {
 
   const {
     cases,
+    merchants,
+    selectedMerchant,
     initialized,
     activeNav,
     searchQuery,
+    setSelectedMerchant,
     setActiveNav,
     setSearchQuery,
     resetDemo,
@@ -43,32 +48,41 @@ export function WorkspaceLayout({ children }: WorkspaceLayoutProps) {
   const [resetting, setResetting] = useState(false);
 
   const totalCount = cases.length;
-  const pendingCount = cases.filter((c) => c.responseStatus === 'pending').length;
-  const submittedCount = cases.filter((c) => c.responseStatus === 'submitted').length;
+  const pendingCount = cases.filter((c) => c.status === '待处理').length;
+  const negotiatingCount = cases.filter((c) => c.status === '协商中').length;
+  const closedCount = cases.filter((c) => c.status === '已和解' || c.status === '未达成').length;
 
   const isDetailRoute = location.pathname.startsWith('/respond/');
+  const isDashboardRoute = location.pathname.startsWith('/dashboard');
 
   const navItems: Array<{
     key: InboxNavKey;
     label: string;
-    count: number;
+    count?: number;
     icon: typeof Inbox;
   }> = [
-    { key: 'all', label: '全部工单', count: totalCount, icon: Inbox },
-    { key: 'pending', label: '待我答辩', count: pendingCount, icon: Clock },
-    { key: 'submitted', label: '已提交回执', count: submittedCount, icon: CheckCircle2 },
+    { key: 'all', label: '全部反馈', count: totalCount, icon: Inbox },
+    { key: 'pending', label: '待我响应', count: pendingCount, icon: Clock },
+    { key: 'negotiating', label: '协商中', count: negotiatingCount, icon: Handshake },
+    { key: 'closed', label: '已完结', count: closedCount, icon: CheckCircle2 },
+    { key: 'dashboard', label: '运营看板', icon: BarChart3 },
   ];
 
   const handleNavSelect = (key: InboxNavKey) => {
     setActiveNav(key);
-    if (isDetailRoute) {
+    if (key === 'dashboard') {
+      navigate('/dashboard');
+      return;
+    }
+    if (isDetailRoute || isDashboardRoute) {
       navigate('/');
     }
   };
 
   const handleSearchChange = (value: string) => {
     setSearchQuery(value);
-    if (isDetailRoute && value.trim().length > 0) {
+    if ((isDetailRoute || isDashboardRoute) && value.trim().length > 0) {
+      setActiveNav('all');
       navigate('/');
     }
   };
@@ -77,7 +91,7 @@ export function WorkspaceLayout({ children }: WorkspaceLayoutProps) {
     setResetting(true);
     try {
       await resetDemo();
-      toast.success('已重置企业协查演示数据');
+      toast.success('已重置企业协商演示数据');
       if (isDetailRoute) {
         navigate('/');
       }
@@ -95,20 +109,17 @@ export function WorkspaceLayout({ children }: WorkspaceLayoutProps) {
           className="fixed top-0 left-0 right-0 z-50 h-[2px] origin-left bg-ink pointer-events-none"
         />
       )}
-      {/* NFR-08 演示标识 */}
       <DemoBanner
         rightSlot={
           <span className="font-num tabular-nums">
-            信用代码：{ENTERPRISE_IDENTITY.creditCodeMasked} · 免登录协查模式
+            游客 — 企业直连协商模式 · 全量模拟演示
           </span>
         }
       />
 
-      {/* 60px Frosted Glass Top Navigation Bar */}
       <header className="sticky top-0 z-30 h-[60px] shrink-0 glass-topbar px-4 sm:px-6">
-        <div className="max-w-[1600px] mx-auto h-full flex items-center justify-between gap-4">
-          {/* Left: Brand Lockup + Spring Pill Nav */}
-          <div className="flex items-center gap-5 h-full shrink-0">
+        <div className="max-w-[1600px] mx-auto h-full flex items-center justify-between gap-3">
+          <div className="flex items-center gap-4 h-full shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -122,18 +133,21 @@ export function WorkspaceLayout({ children }: WorkspaceLayoutProps) {
               </span>
               <div className="leading-tight">
                 <span className="block text-[15px] font-semibold text-ink whitespace-nowrap">
-                  海州文旅 · 企业协查台
+                  海州旅企 · 协商工作台
                 </span>
                 <span className="block text-[11px] font-mono-code text-ink-3 tracking-tight">
-                  HAIZHOU CIVIC RESPONSE
+                  CONSUMER RESOLUTION
                 </span>
               </div>
             </button>
 
-            <nav aria-label="工单视图导航" className="hidden sm:flex items-center gap-1 rounded-md inset-well p-1">
+            <nav aria-label="企业工作台导航" className="hidden lg:flex items-center gap-1 rounded-md inset-well p-1">
               {navItems.map((item) => {
                 const Icon = item.icon;
-                const isActive = !isDetailRoute && activeNav === item.key;
+                const isActive =
+                  item.key === 'dashboard'
+                    ? isDashboardRoute
+                    : !isDetailRoute && !isDashboardRoute && activeNav === item.key;
                 return (
                   <button
                     key={item.key}
@@ -141,10 +155,8 @@ export function WorkspaceLayout({ children }: WorkspaceLayoutProps) {
                     onClick={() => handleNavSelect(item.key)}
                     aria-current={isActive ? 'page' : undefined}
                     className={cn(
-                      'relative h-8 px-3 rounded-sm inline-flex items-center gap-1.5 text-[13px] whitespace-nowrap transition-colors duration-[150ms]',
-                      isActive
-                        ? 'text-surface font-semibold'
-                        : 'text-ink-2 hover:text-ink',
+                      'relative h-8 px-2.5 rounded-sm inline-flex items-center gap-1.5 text-[13px] whitespace-nowrap transition-colors duration-[150ms]',
+                      isActive ? 'text-surface font-semibold' : 'text-ink-2 hover:text-ink',
                     )}
                   >
                     {isActive && (
@@ -161,39 +173,39 @@ export function WorkspaceLayout({ children }: WorkspaceLayoutProps) {
                     )}
                     <Icon className="relative z-10 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span className="relative z-10">{item.label}</span>
-                    {!initialized ? (
-                      <span
-                        aria-hidden="true"
-                        className="relative z-10 ml-0.5 inline-block h-4 w-5 rounded-full bg-line animate-pulse"
-                      />
-                    ) : (
-                      <span
-                        className={cn(
-                          'relative z-10 ml-0.5 inline-flex h-4.5 min-w-[18px] items-center justify-center rounded-xs px-1 text-[11.5px] font-mono-code tabular-nums',
-                          isActive
-                            ? 'bg-surface/20 text-surface'
-                            : 'bg-surface text-ink-2 border border-line',
-                        )}
-                      >
-                        {item.count}
-                      </span>
-                    )}
+                    {item.count !== undefined &&
+                      (!initialized ? (
+                        <span
+                          aria-hidden="true"
+                          className="relative z-10 ml-0.5 inline-block h-4 w-5 rounded-full bg-line animate-pulse"
+                        />
+                      ) : (
+                        <span
+                          className={cn(
+                            'relative z-10 ml-0.5 inline-flex h-4.5 min-w-[18px] items-center justify-center rounded-xs px-1 text-[11.5px] font-mono-code tabular-nums',
+                            isActive
+                              ? 'bg-surface/20 text-surface'
+                              : 'bg-surface text-ink-2 border border-line',
+                          )}
+                        >
+                          {item.count}
+                        </span>
+                      ))}
                   </button>
                 );
               })}
             </nav>
           </div>
 
-          {/* Center: Recessed Search Bar */}
-          <div className="hidden md:flex flex-1 max-w-[360px] min-w-[180px]">
-            <div className="flex items-center h-9 w-full rounded-sm inset-well px-3 transition-[background,border-color,box-shadow] duration-[150ms] focus-within:border-brand-500 focus-within:bg-surface focus-within:shadow-[0_0_0_3px_rgba(21,94,170,0.12)]">
+          <div className="hidden md:flex flex-1 max-w-[280px] min-w-[150px]">
+            <div className="flex items-center h-9 w-full rounded-sm inset-well px-3 transition-[background,border-color,box-shadow] duration-[150ms] focus-within:border-ink focus-within:bg-surface">
               <Search className="h-4 w-4 text-ink-2 shrink-0 mr-2" aria-hidden="true" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => handleSearchChange(e.target.value)}
-                placeholder="搜索工单编号、事项或承办单位..."
-                aria-label="搜索涉诉工单"
+                placeholder="搜索编号、事项或商家..."
+                aria-label="搜索客诉工单"
                 className="w-full bg-transparent text-[13px] text-ink placeholder:text-ink-3 focus:outline-none"
               />
               {searchQuery && (
@@ -209,19 +221,30 @@ export function WorkspaceLayout({ children }: WorkspaceLayoutProps) {
             </div>
           </div>
 
-          {/* Right: Enterprise Identity Badge & Reset */}
           <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden xl:flex items-center gap-1.5 rounded-sm border border-brand-200/70 bg-surface/90 shadow-2xs px-3 py-1.5 text-[13px] text-ink">
-              <Building2 className="h-4 w-4 text-brand-600 shrink-0" aria-hidden="true" />
-              <span className="font-medium truncate max-w-[180px]">{ENTERPRISE_IDENTITY.name}</span>
-            </div>
+            <label className="hidden xl:flex items-center gap-1.5 rounded-sm border border-line bg-surface px-2.5 h-9 text-[13px] text-ink">
+              <Building2 className="h-3.5 w-3.5 text-ink shrink-0" aria-hidden="true" />
+              <select
+                aria-label="切换入驻商家视角"
+                value={selectedMerchant}
+                onChange={(e) => setSelectedMerchant(e.target.value)}
+                className="bg-transparent text-[13px] font-medium text-ink max-w-[175px] focus:outline-none cursor-pointer"
+              >
+                <option value={ENTERPRISE_PERSPECTIVE_ALL}>全部入驻商家（演示）</option>
+                {merchants.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </label>
 
             <Button
               variant="secondary"
               size="md"
               onClick={handleResetDemo}
               loading={resetting}
-              title="重置全部模拟答辩与工单状态"
+              title="重置全部模拟协商状态"
               leftIcon={<RotateCcw className="h-3.5 w-3.5 text-ink-2" />}
             >
               重置演示
@@ -230,7 +253,6 @@ export function WorkspaceLayout({ children }: WorkspaceLayoutProps) {
         </div>
       </header>
 
-      {/* Main Content Container */}
       <main className="flex-1 w-full max-w-[1600px] mx-auto px-5 sm:px-6 py-3.5">
         {children}
       </main>

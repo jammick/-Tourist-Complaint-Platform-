@@ -15,12 +15,12 @@ import org.apache.ibatis.annotations.Select;
 public interface DesensitizedCaseMapper extends BaseMapper<DesensitizedCasePO> {
 
   String SAFE_COLUMNS =
-      "id, case_no, title, category, status, district, department_name, department_phone, "
+      "id, case_no, title, category, status, district, "
           + "respondent_name, respondent_type, respondent_address, incident_date, claim_amount, "
           + "summary, description, demands, complainant_name, complainant_phone_masked, "
-          + "assignee_name, urgency, time_text, remaining_hours, deadline_due_at, "
+          + "urgency, time_text, remaining_hours, deadline_due_at, "
           + "enterprise_token, enterprise_responded, enterprise_response_summary, "
-          + "investigation_note, version, deleted, created_at, updated_at";
+          + "close_reason, ai_ext_json, version, deleted, created_at, updated_at";
 
   @Select(
       "SELECT "
@@ -33,4 +33,9 @@ public interface DesensitizedCaseMapper extends BaseMapper<DesensitizedCasePO> {
           + SAFE_COLUMNS
           + " FROM t_complaint_case WHERE deleted = 0 ORDER BY remaining_hours ASC, updated_at DESC")
   List<DesensitizedCasePO> selectInboxDesensitized();
+
+  @Select(
+      "SELECT CONCAT(COUNT(*), '-', COALESCE(MAX(updated_at), '1970-01-01'), '-', COALESCE(SUM(version), 0)) "
+          + "FROM t_complaint_case WHERE deleted = 0")
+  String selectDashboardFingerprint();
 }

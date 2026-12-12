@@ -24,6 +24,7 @@ public class EnterpriseResponsePO {
   private BigDecimal proposedAmount;
   private String attachmentsJson;
   private Integer confirmedTruthful;
+  private Integer revisionNo;
   private LocalDateTime submittedAt;
 
   @Version private Integer version;
@@ -106,6 +107,14 @@ public class EnterpriseResponsePO {
 
   public void setConfirmedTruthful(Integer confirmedTruthful) {
     this.confirmedTruthful = confirmedTruthful;
+  }
+
+  public Integer getRevisionNo() {
+    return revisionNo;
+  }
+
+  public void setRevisionNo(Integer revisionNo) {
+    this.revisionNo = revisionNo;
   }
 
   public LocalDateTime getSubmittedAt() {

@@ -26,8 +26,6 @@ public class DesensitizedCasePO {
   private String category;
   private String status;
   private String district;
-  private String departmentName;
-  private String departmentPhone;
   private String respondentName;
   private String respondentType;
   private String respondentAddress;
@@ -38,7 +36,6 @@ public class DesensitizedCasePO {
   private String demands;
   private String complainantName;
   private String complainantPhoneMasked;
-  private String assigneeName;
   private String urgency;
   private String timeText;
   private Integer remainingHours;
@@ -46,7 +43,8 @@ public class DesensitizedCasePO {
   private String enterpriseToken;
   private Integer enterpriseResponded;
   private String enterpriseResponseSummary;
-  private String investigationNote;
+  private String closeReason;
+  private String aiExtJson;
 
   @Version private Integer version;
 
@@ -104,22 +102,6 @@ public class DesensitizedCasePO {
 
   public void setDistrict(String district) {
     this.district = district;
-  }
-
-  public String getDepartmentName() {
-    return departmentName;
-  }
-
-  public void setDepartmentName(String departmentName) {
-    this.departmentName = departmentName;
-  }
-
-  public String getDepartmentPhone() {
-    return departmentPhone;
-  }
-
-  public void setDepartmentPhone(String departmentPhone) {
-    this.departmentPhone = departmentPhone;
   }
 
   public String getRespondentName() {
@@ -202,14 +184,6 @@ public class DesensitizedCasePO {
     this.complainantPhoneMasked = complainantPhoneMasked;
   }
 
-  public String getAssigneeName() {
-    return assigneeName;
-  }
-
-  public void setAssigneeName(String assigneeName) {
-    this.assigneeName = assigneeName;
-  }
-
   public String getUrgency() {
     return urgency;
   }
@@ -266,12 +240,20 @@ public class DesensitizedCasePO {
     this.enterpriseResponseSummary = enterpriseResponseSummary;
   }
 
-  public String getInvestigationNote() {
-    return investigationNote;
+  public String getCloseReason() {
+    return closeReason;
   }
 
-  public void setInvestigationNote(String investigationNote) {
-    this.investigationNote = investigationNote;
+  public void setCloseReason(String closeReason) {
+    this.closeReason = closeReason;
+  }
+
+  public String getAiExtJson() {
+    return aiExtJson;
+  }
+
+  public void setAiExtJson(String aiExtJson) {
+    this.aiExtJson = aiExtJson;
   }
 
   public Integer getVersion() {

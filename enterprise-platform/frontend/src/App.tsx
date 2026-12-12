@@ -5,6 +5,7 @@ import { Toaster } from 'sonner';
 import { WorkspaceLayout } from './components/WorkspaceLayout';
 import { CaseResponsePage } from './pages/CaseResponsePage';
 import { CasesInboxPage } from './pages/CasesInboxPage';
+import { DashboardPage } from './pages/DashboardPage';
 import { useEnterpriseStore } from './store/useEnterpriseStore';
 
 export function App() {
@@ -24,6 +25,7 @@ export function App() {
           <Routes>
             <Route path="/" element={<CasesInboxPage />} />
             <Route path="/cases" element={<CasesInboxPage />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/respond/:token" element={<CaseResponsePage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

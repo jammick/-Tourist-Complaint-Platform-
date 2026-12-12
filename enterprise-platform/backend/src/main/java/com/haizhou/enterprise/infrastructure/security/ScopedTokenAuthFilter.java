@@ -6,8 +6,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -18,12 +21,22 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class ScopedTokenAuthFilter extends OncePerRequestFilter {
 
   private static final String BY_TOKEN_PREFIX = "/api/v1/enterprise/cases/by-token/";
+  private static final String CASES_EXACT = "/api/v1/enterprise/cases";
+  private static final String DASHBOARD_PREFIX = "/api/v1/enterprise/dashboard";
   private static final String HEADER_TOKEN = "X-Enterprise-Token";
+  private static final String HEADER_WORKBENCH_KEY = "X-Enterprise-Workbench-Key";
 
   private final TokenResolver tokenResolver;
+  private final boolean demoEnabled;
+  private final String workbenchApiKey;
 
-  public ScopedTokenAuthFilter(TokenResolver tokenResolver) {
+  public ScopedTokenAuthFilter(
+      TokenResolver tokenResolver,
+      @Value("${haizhou.demo.enabled:false}") boolean demoEnabled,
+      @Value("${haizhou.security.workbench-api-key:}") String workbenchApiKey) {
     this.tokenResolver = tokenResolver;
+    this.demoEnabled = demoEnabled;
+    this.workbenchApiKey = workbenchApiKey == null ? "" : workbenchApiKey.trim();
   }
 
   @Override
@@ -38,23 +51,41 @@ public class ScopedTokenAuthFilter extends OncePerRequestFilter {
       if (pathToken != null) {
         Optional<TokenResolver.ResolvedScope> resolvedPath = tokenResolver.resolve(pathToken);
         if (resolvedPath.isEmpty()) {
-          writeError(response, 401, "E-4011", "协查令牌无效、签名校验失败或已过期");
+          writeError(response, 401, "E-4011", "企业工单专链令牌无效、签名校验失败或已过期");
           return;
         }
         if (headerToken != null
             && !headerToken.isBlank()
             && !headerToken.trim().equals(pathToken)) {
-          writeError(response, 403, "E-4031", "协查令牌与目标工单不匹配");
+          writeError(response, 403, "E-4031", "企业令牌与目标工单不匹配");
           return;
         }
-        setAuthentication(resolvedPath.get());
+        setScopedAuthentication(resolvedPath.get());
+      } else if (isWorkbenchRoute(uri)) {
+        String providedKey = request.getHeader(HEADER_WORKBENCH_KEY);
+        boolean keyMatches =
+            providedKey != null
+                && !workbenchApiKey.isEmpty()
+                && MessageDigest.isEqual(
+                    providedKey.trim().getBytes(StandardCharsets.UTF_8),
+                    workbenchApiKey.getBytes(StandardCharsets.UTF_8));
+        if (demoEnabled || keyMatches) {
+          setWorkbenchAuthentication();
+        } else if (headerToken != null && !headerToken.isBlank()) {
+          Optional<TokenResolver.ResolvedScope> resolvedHeader = tokenResolver.resolve(headerToken);
+          if (resolvedHeader.isEmpty()) {
+            writeError(response, 401, "E-4011", "工作台凭证或令牌无效");
+            return;
+          }
+          setScopedAuthentication(resolvedHeader.get());
+        }
       } else if (headerToken != null && !headerToken.isBlank()) {
         Optional<TokenResolver.ResolvedScope> resolvedHeader = tokenResolver.resolve(headerToken);
         if (resolvedHeader.isEmpty()) {
-          writeError(response, 401, "E-4011", "协查令牌无效、签名校验失败或已过期");
+          writeError(response, 401, "E-4011", "企业令牌无效、签名校验失败或已过期");
           return;
         }
-        setAuthentication(resolvedHeader.get());
+        setScopedAuthentication(resolvedHeader.get());
       }
       filterChain.doFilter(request, response);
     } finally {
@@ -62,12 +93,31 @@ public class ScopedTokenAuthFilter extends OncePerRequestFilter {
     }
   }
 
-  private void setAuthentication(TokenResolver.ResolvedScope scope) {
+  private boolean isWorkbenchRoute(String uri) {
+    if (uri == null) {
+      return false;
+    }
+    return CASES_EXACT.equals(uri) || uri.startsWith(DASHBOARD_PREFIX);
+  }
+
+  private void setScopedAuthentication(TokenResolver.ResolvedScope scope) {
     EnterprisePrincipal principal =
         new EnterprisePrincipal(scope.token(), scope.scopedCaseNo(), scope.demoToken());
     var auth =
         new UsernamePasswordAuthenticationToken(
             principal, null, List.of(new SimpleGrantedAuthority("ROLE_ENTERPRISE")));
+    SecurityContextHolder.getContext().setAuthentication(auth);
+  }
+
+  private void setWorkbenchAuthentication() {
+    EnterprisePrincipal principal = new EnterprisePrincipal("workbench", null, demoEnabled);
+    var auth =
+        new UsernamePasswordAuthenticationToken(
+            principal,
+            null,
+            List.of(
+                new SimpleGrantedAuthority("ROLE_ENTERPRISE_STAFF"),
+                new SimpleGrantedAuthority("ROLE_ENTERPRISE")));
     SecurityContextHolder.getContext().setAuthentication(auth);
   }
 

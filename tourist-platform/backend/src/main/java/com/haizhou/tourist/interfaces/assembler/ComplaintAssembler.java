@@ -2,6 +2,7 @@ package com.haizhou.tourist.interfaces.assembler;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.haizhou.tourist.domain.model.CaseStatus;
 import com.haizhou.tourist.infrastructure.persistence.entity.CaseEvaluationPO;
 import com.haizhou.tourist.infrastructure.persistence.entity.CaseEvidencePO;
 import com.haizhou.tourist.infrastructure.persistence.entity.CaseTimelinePO;
@@ -42,7 +43,7 @@ public abstract class ComplaintAssembler {
   @Mapping(target = "title", source = "action")
   public abstract TimelineNodeVO toTimelineNodeVO(CaseTimelinePO po);
 
-  public MediationProposalVO toMediationProposalVO(MediationAgreementPO po, String district) {
+  public MediationProposalVO toMediationProposalVO(MediationAgreementPO po) {
     if (po == null) {
       return null;
     }
@@ -57,7 +58,7 @@ public abstract class ComplaintAssembler {
     return new MediationProposalVO(
         po.getDocNo(),
         formatDateTime(po.getCreatedAt()),
-        "经" + district + "文旅部门主持调解，投诉人与被投诉人自愿达成如下协议：",
+        "涉事企业「" + po.getRespondentName() + "」提出的在线协商和解方案如下：",
         po.getRefundAmount(),
         commitment.toString(),
         po.getTouristSigned() != null && po.getTouristSigned() == 1,
@@ -75,10 +76,7 @@ public abstract class ComplaintAssembler {
         po.getAttitudeRating() == null ? 0 : po.getAttitudeRating(),
         po.getResultRating() == null ? 0 : po.getResultRating(),
         po.getComment() == null ? "" : po.getComment(),
-        formatDateTime(po.getSubmittedAt()),
-        po.getReviewRequested() != null && po.getReviewRequested() == 1,
-        po.getReviewReason(),
-        formatDateTime(po.getReviewRequestedAt()));
+        formatDateTime(po.getSubmittedAt()));
   }
 
   public ComplaintDetailVO toDetailVO(
@@ -96,9 +94,6 @@ public abstract class ComplaintAssembler {
         formatDateTime(po.getCreatedAt()),
         formatDateTime(po.getUpdatedAt()),
         po.getDistrict(),
-        po.getDepartmentName(),
-        po.getDepartmentReason(),
-        po.getDepartmentPhone(),
         po.getRespondentName(),
         po.getRespondentAddress(),
         po.getIncidentDate() == null ? "" : po.getIncidentDate().toString(),
@@ -107,17 +102,19 @@ public abstract class ComplaintAssembler {
         po.getDemands(),
         po.getComplainantName(),
         po.getComplainantPhoneMasked(),
+        po.getEnterpriseResponseSummary(),
+        po.getCloseReason(),
         evidences.stream().map(this::toEvidenceVO).toList(),
         timeline.stream().map(this::toTimelineNodeVO).toList(),
-        toMediationProposalVO(mediation, po.getDistrict()),
+        toMediationProposalVO(mediation),
         toEvaluationVO(evaluation),
-        po.getTransferNote(),
         List.of());
   }
 
   protected TimeInfoVO toTimeInfo(ComplaintCasePO po) {
     String urgency = po.getUrgency();
-    if ("已结案".equals(po.getStatus())) {
+    if (CaseStatus.SETTLED.getLabel().equals(po.getStatus())
+        || CaseStatus.UNSETTLED.getLabel().equals(po.getStatus())) {
       urgency = "completed";
     }
     return new TimeInfoVO(po.getTimeText(), urgency == null ? "normal" : urgency);

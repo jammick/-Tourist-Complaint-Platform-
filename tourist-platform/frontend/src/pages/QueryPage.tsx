@@ -26,23 +26,28 @@ export function QueryPage() {
   const [codeSent, setCodeSent] = useState(false);
   const [phonePanelOpen, setPhonePanelOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<CaseStatus | '全部'>('全部');
-  const [results, setResults] = useState<ComplaintCase[]>(allCases);
+  const [baseCases, setBaseCases] = useState<ComplaintCase[]>(allCases);
   const [loading, setLoading] = useState(false);
 
   const tabItems = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const c of allCases) {
+    for (const c of baseCases) {
       counts.set(c.status, (counts.get(c.status) ?? 0) + 1);
     }
     return [
-      { value: '全部' as const, label: '全部', count: allCases.length },
+      { value: '全部' as const, label: '全部', count: baseCases.length },
       ...ALL_STATUSES.map((s) => ({
         value: s,
         label: s,
         count: counts.get(s) ?? 0,
       })),
     ];
-  }, [allCases]);
+  }, [baseCases]);
+
+  const results = useMemo(() => {
+    if (statusFilter === '全部') return baseCases;
+    return baseCases.filter((c) => c.status === statusFilter);
+  }, [baseCases, statusFilter]);
 
   useEffect(() => {
     let active = true;
@@ -50,17 +55,17 @@ export function QueryPage() {
     filterCasesAsync(allCases, {
       keyword,
       phone,
-      status: statusFilter,
+      status: '全部',
     }).then((matched) => {
       if (active) {
-        setResults(matched);
+        setBaseCases(matched);
         setLoading(false);
       }
     });
     return () => {
       active = false;
     };
-  }, [allCases, keyword, phone, statusFilter]);
+  }, [allCases, keyword, phone]);
 
   const handleOneClickFill = () => {
     setPhone(DEMO_PHONE);

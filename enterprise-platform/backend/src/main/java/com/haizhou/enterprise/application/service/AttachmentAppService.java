@@ -58,6 +58,9 @@ public class AttachmentAppService {
     }
 
     DesensitizedCasePO casePo = inboxService.findByTokenAndVerifyScope(token, principal);
+    if ("已和解".equals(casePo.getStatus()) || "未达成".equals(casePo.getStatus())) {
+      throw new BizException("E-4092", 409, "工单已处于终态，不可再上传企业佐证");
+    }
     Long existingCount =
         evidenceMapper.selectCount(
             new LambdaQueryWrapper<CaseEvidencePO>()

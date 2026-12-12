@@ -14,6 +14,7 @@ import { Button } from '../components/ui/Button';
 import { HaizhouCoastalPanorama } from '../components/ui/CoastalArtwork';
 import { DemoBadge } from '../components/ui/DemoBanner';
 import { DEMO_SCENARIOS } from '../services/mockData';
+import { resetTouristDemoBackend } from '../services/complaintService';
 import { useComplaintStore } from '../store/useComplaintStore';
 import type { DemoScenario } from '../types/complaint';
 import { cn } from '../utils/cn';
@@ -21,23 +22,23 @@ import { cn } from '../utils/cn';
 const GUIDE_ITEMS = [
   {
     code: '01.1',
-    title: '什么时候会告知是否受理？',
-    body: '提交后由对应区域的文旅部门在 2 个工作日内完成审核，并通过短信告知您受理结果或需要补充的材料。',
+    title: '提交后商家多久会响应？',
+    body: '提交后将直达对应涉事企业协商工作台，企业需在 24 小时内首次响应并提出初步沟通或赔付方案。',
   },
   {
     code: '01.2',
-    title: '一般多久能处理完？',
-    body: '正式受理后最长 60 日内办结；事实清楚、诉求明确的常见纠纷通常在 5 至 15 个工作日内完成调解。',
+    title: '一般多久能协商出结果？',
+    body: '企业承诺 7 日内完成沟通与方案给出；事实清楚、诉求明确的消费纠纷通常在 1 至 3 日内即可达成和解。',
   },
   {
     code: '01.3',
     title: '建议提前准备哪些材料？',
-    body: '订单截图、付款凭证、旅游合同、现场照片或与商家的聊天记录，能帮助承办人员更快核实情况。',
+    body: '订单截图、付款凭证、旅游合同、现场照片或与商家的聊天记录，能帮助商家更快核实账目并给出赔付方案。',
   },
   {
     code: '01.4',
     title: '个人隐私如何保护？',
-    body: '您的姓名与手机号仅用于受理联系与进度通知，不对涉事商家以外的第三方公开，页面默认脱敏展示。',
+    body: '您的姓名与手机号仅用于本案协商联系与短信通知，平台默认脱敏展示，不会向无关第三方公开。',
   },
 ];
 
@@ -57,9 +58,10 @@ export function HomePage() {
     navigate('/complaint/new');
   };
 
-  const handleResetDemo = () => {
+  const handleResetDemo = async () => {
+    await resetTouristDemoBackend();
     resetDemoData();
-    toast.success('已恢复全部 10 条模拟案件与空白草稿');
+    toast.success('已恢复全部模拟案件与空白草稿');
   };
 
   const stagger = (idx: number) =>
@@ -89,7 +91,7 @@ export function HomePage() {
             海州市旅游投诉服务
           </h2>
           <p className="text-[15px] leading-[1.7] text-ink-2">
-            覆盖海州区、云山区、滨湖区。一次说清消费纠纷，随时查看由哪个部门处理及全流程调解进展。
+            覆盖海州区、云山区、滨湖区。一次说清消费纠纷，直达涉事企业在线协商、签署和解方案与全程进度追踪。
           </p>
         </div>
 
@@ -101,22 +103,22 @@ export function HomePage() {
           <div className="relative z-10 grid grid-cols-3 divide-x divide-surface/15 text-left">
             <div className="pr-3">
               <div className="font-mono-code text-[10px] tracking-wider text-surface/55">
-                ACCEPTANCE
+                RESPONSE SLA
               </div>
               <div className="mt-1 font-num text-[24px] font-light tracking-tight text-surface leading-none">
-                02<span className="ml-0.5 text-[12px] font-normal text-surface/75">日</span>
+                24<span className="ml-0.5 text-[12px] font-normal text-surface/75">h</span>
               </div>
-              <div className="mt-1.5 text-[12px] text-surface/70">告知受理</div>
+              <div className="mt-1.5 text-[12px] text-surface/70">首次响应</div>
             </div>
 
             <div className="px-3">
               <div className="font-mono-code text-[10px] tracking-wider text-surface/55">
-                RESOLUTION
+                NEGOTIATION
               </div>
               <div className="mt-1 font-num text-[24px] font-light tracking-tight text-surface leading-none">
-                60<span className="ml-0.5 text-[12px] font-normal text-surface/75">日</span>
+                07<span className="ml-0.5 text-[12px] font-normal text-surface/75">日</span>
               </div>
-              <div className="mt-1.5 text-[12px] text-surface/70">法定办结</div>
+              <div className="mt-1.5 text-[12px] text-surface/70">协商解决</div>
             </div>
 
             <div className="pl-3">
@@ -219,7 +221,7 @@ export function HomePage() {
             03 / GUIDELINES
           </span>
           <h2 className="text-[16px] font-semibold text-ink">
-            维权须知与法定办理时限
+            直连协商须知与服务时限
           </h2>
         </div>
 
@@ -276,7 +278,7 @@ export function HomePage() {
         className="flex items-center justify-between gap-3 border-t border-line pt-4 text-[12px] text-ink-3"
       >
         <div className="font-mono-code">
-          HAIZHOU TOURISM BUREAU · DEMO
+          HAIZHOU CONSUMER SERVICE · DEMO
         </div>
         <Button
           variant="secondary"

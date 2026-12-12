@@ -20,15 +20,12 @@ public class EnterpriseSecurityConfig {
 
   private final ScopedTokenAuthFilter scopedTokenAuthFilter;
   private final List<String> allowedOrigins;
-  private final boolean demoEnabled;
 
   public EnterpriseSecurityConfig(
       ScopedTokenAuthFilter scopedTokenAuthFilter,
-      @Value("${haizhou.cors.allowed-origins:http://localhost:5175}") List<String> allowedOrigins,
-      @Value("${haizhou.demo.enabled:false}") boolean demoEnabled) {
+      @Value("${haizhou.cors.allowed-origins:http://localhost:5175}") List<String> allowedOrigins) {
     this.scopedTokenAuthFilter = scopedTokenAuthFilter;
     this.allowedOrigins = allowedOrigins;
-    this.demoEnabled = demoEnabled;
   }
 
   @Bean
@@ -38,25 +35,22 @@ public class EnterpriseSecurityConfig {
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(
-            auth -> {
-              auth.requestMatchers(
-                      "/actuator/health",
-                      "/actuator/info",
-                      "/v3/api-docs/**",
-                      "/swagger-ui/**",
-                      "/swagger-ui.html",
-                      "/api/v1/enterprise/demo/**")
-                  .permitAll();
-              if (demoEnabled) {
-                auth.requestMatchers("/api/v1/enterprise/cases").permitAll();
-              } else {
-                auth.requestMatchers("/api/v1/enterprise/cases").authenticated();
-              }
-              auth.requestMatchers("/api/v1/enterprise/cases/by-token/**")
-                  .authenticated()
-                  .anyRequest()
-                  .denyAll();
-            })
+            auth ->
+                auth.requestMatchers(
+                        "/actuator/health",
+                        "/actuator/info",
+                        "/v3/api-docs/**",
+                        "/swagger-ui/**",
+                        "/swagger-ui.html",
+                        "/api/v1/enterprise/demo/**")
+                    .permitAll()
+                    .requestMatchers(
+                        "/api/v1/enterprise/cases",
+                        "/api/v1/enterprise/dashboard/**",
+                        "/api/v1/enterprise/cases/by-token/**")
+                    .authenticated()
+                    .anyRequest()
+                    .denyAll())
         .exceptionHandling(
             ex ->
                 ex.authenticationEntryPoint(
@@ -64,7 +58,8 @@ public class EnterpriseSecurityConfig {
                       resp.setStatus(401);
                       resp.setContentType("application/json;charset=UTF-8");
                       resp.getWriter()
-                          .write("{\"code\":\"E-4011\",\"message\":\"协查令牌无效或缺失\",\"data\":null}");
+                          .write(
+                              "{\"code\":\"E-4011\",\"message\":\"工作台会话或专链令牌无效或缺失\",\"data\":null}");
                     }))
         .addFilterBefore(scopedTokenAuthFilter, UsernamePasswordAuthenticationFilter.class);
     return http.build();
@@ -76,7 +71,7 @@ public class EnterpriseSecurityConfig {
     config.setAllowedOrigins(allowedOrigins);
     config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
     config.setAllowedHeaders(List.of("*"));
-    config.setExposedHeaders(List.of("X-Trace-Id"));
+    config.setExposedHeaders(List.of("X-Trace-Id", "Content-Disposition"));
     config.setAllowCredentials(true);
 
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

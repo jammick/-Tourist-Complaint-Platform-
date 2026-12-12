@@ -24,7 +24,7 @@ class DesensitizationAndTokenGuardTest {
   @Autowired private MockMvc mockMvc;
 
   @Test
-  void shouldNeverLeakPlainPhoneOrInternalNotesInInboxOrTokenDetail() throws Exception {
+  void shouldNeverLeakPlainPhoneOrLegacyAdminTermsAcrossWorkbenchEndpoints() throws Exception {
     MvcResult inboxRes =
         mockMvc
             .perform(get("/api/v1/enterprise/cases"))
@@ -35,20 +35,30 @@ class DesensitizationAndTokenGuardTest {
     assertThat(PLAIN_PHONE_REGEX.matcher(inboxJson).find())
         .as("Inbox response must not contain any 11-digit plaintext phone")
         .isFalse();
-    assertThat(inboxJson).doesNotContain("完成初审信息提取");
-    assertThat(inboxJson).doesNotContain("三地管辖智能初判");
+    assertThat(inboxJson).doesNotContain("文旅局");
+    assertThat(inboxJson).doesNotContain("管辖");
+    assertThat(inboxJson).doesNotContain("已移送");
 
     MvcResult detailRes =
         mockMvc
             .perform(get("/api/v1/enterprise/cases/by-token/demo-HZ-202612-0001"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.complainantPhoneMasked").value("138****5678"))
+            .andExpect(jsonPath("$.data.settlementDoc.docNo").value("HZ-SETTLE-202612-0001"))
             .andReturn();
     String detailJson = detailRes.getResponse().getContentAsString();
     assertThat(PLAIN_PHONE_REGEX.matcher(detailJson).find())
         .as("Token detail response must not contain any 11-digit plaintext phone")
         .isFalse();
-    assertThat(detailJson).doesNotContain("完成初审信息提取");
+
+    MvcResult dashRes =
+        mockMvc
+            .perform(get("/api/v1/enterprise/dashboard/overview"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.kpis.total").value(12))
+            .andReturn();
+    assertThat(PLAIN_PHONE_REGEX.matcher(dashRes.getResponse().getContentAsString()).find())
+        .isFalse();
   }
 
   @Test

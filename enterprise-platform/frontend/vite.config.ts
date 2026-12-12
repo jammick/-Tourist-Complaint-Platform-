@@ -7,6 +7,12 @@ export default defineConfig({
   server: {
     port: 5175,
     strictPort: true,
+    proxy: {
+      '/api/v1/enterprise': {
+        target: 'http://localhost:8083',
+        changeOrigin: true,
+      },
+    },
   },
   preview: {
     port: 5175,

@@ -32,3 +32,14 @@ export const tokens = {
   teal: '#18181B',
   violet: '#3F3F46',
 } as const;
+
+export const chartPalette = [
+  '#09090B',
+  '#52525B',
+  '#A1A1AA',
+  '#27272A',
+  '#71717A',
+  '#D4D4D8',
+  '#3F3F46',
+  '#18181B',
+] as const;

@@ -6,10 +6,10 @@ import java.util.concurrent.ThreadLocalRandom;
 
 public class CaseNoGenerator {
 
-  private static final DateTimeFormatter PREFIX_FMT = DateTimeFormatter.ofPattern("yyyy-MMdd");
+  private static final DateTimeFormatter MONTH_FMT = DateTimeFormatter.ofPattern("yyyyMM");
 
   public String nextCaseNo(LocalDateTime now) {
-    int suffix = ThreadLocalRandom.current().nextInt(10, 100);
-    return "HZ-" + now.format(PREFIX_FMT) + suffix;
+    int seq = ThreadLocalRandom.current().nextInt(1000, 10000);
+    return "HZ-" + now.format(MONTH_FMT) + "-" + seq;
   }
 }

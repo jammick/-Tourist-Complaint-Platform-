@@ -10,17 +10,13 @@ interface CaseTimelineProps {
 }
 
 function getFutureForecasts(status?: CaseStatus): string[] {
-  if (!status || status === '已结案' || status === '已移送') return [];
-  if (status === '调解中') {
-    return ['双方签字确认调解协议', '结案归档与满意度评价'];
+  if (!status || status === '已和解' || status === '未达成') return [];
+  if (status === '协商中') {
+    return ['双方确认退赔补偿方案并电子签字', '达成和解与服务评价'];
   }
-  if (status === '处理中') {
-    return ['调查核实与组织调解', '签字结案与回访评价'];
-  }
-  return ['2 个工作日内审查受理并分派', '调查调解与办结回访'];
+  return ['涉事商家 24 小时内响应并给出方案', '在线协商确认与评价归档'];
 }
 
-// Spec §6.3 unified CaseTimeline with current highlight + dashed future node previews
 export function CaseTimeline({
   nodes,
   status,
@@ -29,7 +25,7 @@ export function CaseTimeline({
 }: CaseTimelineProps) {
   if (nodes.length === 0) {
     return (
-      <p className="py-4 text-center text-[14px] text-ink-2">暂无办理记录</p>
+      <p className="py-4 text-center text-[14px] text-ink-2">暂无沟通记录</p>
     );
   }
 
@@ -90,7 +86,7 @@ export function CaseTimeline({
 
       {forecasts.length > 0 && (
         <ol
-          aria-label="后续办理预告"
+          aria-label="后续协商预告"
           className="relative ml-2 border-l-2 border-dashed border-line-strong pl-5 pt-2"
         >
           {forecasts.map((step) => (

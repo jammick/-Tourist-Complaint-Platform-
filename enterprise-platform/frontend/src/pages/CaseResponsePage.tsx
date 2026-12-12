@@ -1,30 +1,36 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import * as Dialog from '@radix-ui/react-dialog';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowLeft,
+  Building2,
   Calendar,
   ClipboardCheck,
   Clock,
+  Download,
+  FileText,
   FileWarning,
-  MapPin,
   Phone,
   Scale,
   ShieldAlert,
   Sparkles,
   User,
+  X,
+  XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { EvidencePreviewCard } from '../components/EvidencePreviewCard';
 import { MockFileUploader } from '../components/MockFileUploader';
 import { ResponseReceiptCard } from '../components/ResponseReceiptCard';
+import { AiSuggestionCard } from '../components/ui/AiSuggestionCard';
 import { Button } from '../components/ui/Button';
 import { CaseStatusBadge } from '../components/ui/CaseStatusBadge';
 import { HaizhouCoastalPanorama } from '../components/ui/CoastalArtwork';
 import { DeadlineChip } from '../components/ui/DeadlineChip';
 import { SegmentedTabs } from '../components/ui/SegmentedTabs';
-import { fetchCaseByToken } from '../services/enterpriseService';
+import { downloadSettlementPdf, fetchCaseByToken } from '../services/enterpriseService';
 import { useEnterpriseStore } from '../store/useEnterpriseStore';
 import type {
   EnterpriseCase,
@@ -37,19 +43,20 @@ import { formatCurrency } from '../utils/format';
 const SETTLEMENT_OPTIONS: Array<{ value: SettlementPlan; label: string }> = [
   { value: 'full_refund', label: '全额退赔' },
   { value: 'partial_refund', label: '部分退赔' },
-  { value: 'reject', label: '不同意' },
+  { value: 'reject', label: '拒绝退赔' },
 ];
 
 export function CaseResponsePage() {
   const { token = '' } = useParams<{ token: string }>();
   const navigate = useNavigate();
   const prefersReduced = useReducedMotion();
-  const { cases, submitResponse } = useEnterpriseStore();
+  const { cases, submitResponse, terminateCase, decideAi } = useEnterpriseStore();
 
   const [caseData, setCaseData] = useState<EnterpriseCase | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
+  const [editingRevision, setEditingRevision] = useState(false);
   const [statement, setStatement] = useState('');
   const [statementTouched, setStatementTouched] = useState(false);
   const [settlementPlan, setSettlementPlan] = useState<SettlementPlan>('full_refund');
@@ -60,11 +67,15 @@ export function CaseResponsePage() {
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
+  const [terminateOpen, setTerminateOpen] = useState(false);
+  const [terminateReason, setTerminateReason] = useState('');
+  const [terminating, setTerminating] = useState(false);
+
   useEffect(() => {
     let active = true;
     setLoading(true);
     setNotFound(false);
-
+    setEditingRevision(false);
     setStatement('');
     setStatementTouched(false);
     setSettlementPlan('full_refund');
@@ -125,9 +136,9 @@ export function CaseResponsePage() {
   const statementError =
     statementTouched || submitAttempted
       ? trimmedStatement.length === 0
-        ? '请填写书面答辩说明，便于承办单位核实情况。'
+        ? '请填写协商说明或核查结论，便于消费者查看确认。'
         : trimmedStatement.length < 15
-          ? `答辩说明需不少于 15 字（当前 ${trimmedStatement.length} 字）。`
+          ? `协商说明需不少于 15 字（当前 ${trimmedStatement.length} 字）。`
           : null
       : null;
 
@@ -137,7 +148,7 @@ export function CaseResponsePage() {
       ? !amountInput.trim() || Number.isNaN(parsedAmount) || parsedAmount <= 0
         ? '请输入大于 0 的拟退赔金额。'
         : caseData && parsedAmount > caseData.claimAmount
-          ? `部分退赔金额不应高于游客诉求金额 ${formatCurrency(caseData.claimAmount)}。`
+          ? `部分退赔金额不应高于消费者诉求金额 ${formatCurrency(caseData.claimAmount)}。`
           : null
       : null;
 
@@ -179,18 +190,42 @@ export function CaseResponsePage() {
     });
 
     toast.promise(promise, {
-      loading: '正在提交正式答辩与佐证材料…',
+      loading: '正在同步协商方案与协议草案…',
       success: (updated) => {
         setCaseData(updated);
-        return `答辩已提交，回执编号：${updated.receipt?.receiptNo ?? ''}`;
+        setEditingRevision(false);
+        return updated.status === '未达成'
+          ? `已归档为未达成，回执号：${updated.receipt?.receiptNo ?? ''}`
+          : `协商方案已同步，回执编号：${updated.receipt?.receiptNo ?? ''}`;
       },
-      error: (err) => (err instanceof Error ? err.message : '提交答辩失败，请重试'),
+      error: (err) => (err instanceof Error ? err.message : '提交协商方案失败，请重试'),
     });
 
     try {
       await promise;
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleTerminateConfirm = async () => {
+    const trimmed = terminateReason.trim();
+    if (trimmed.length < 10) {
+      toast.error('请填写至少 10 字终止协商原因说明');
+      return;
+    }
+    setTerminating(true);
+    try {
+      const updated = await terminateCase(token, trimmed);
+      setCaseData(updated);
+      setTerminateOpen(false);
+      setTerminateReason('');
+      setEditingRevision(false);
+      toast.success('已终止协商并归档为「未达成」');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '终止协商失败');
+    } finally {
+      setTerminating(false);
     }
   };
 
@@ -215,12 +250,12 @@ export function CaseResponsePage() {
               <FileWarning className="h-6 w-6" aria-hidden="true" />
             </div>
             <h1 className="mt-4 text-[18px] font-semibold text-ink">
-              协查应答链接无效或已失效
+              协商工单链接无效或不存在
             </h1>
             <p className="mt-2 text-[14px] text-ink-2 leading-[1.65]">
               未检索到与令牌{' '}
               <span className="font-mono-code text-ink">{token || '(空)'}</span>{' '}
-              匹配的涉诉协查工单。请核对短信或通知中的完整链接，或返回企业工单收件箱查看所有待办工单。
+              匹配的工单。请返回企业工单台账查看全部待处理事项。
             </p>
             <div className="mt-6 flex justify-center">
               <Button
@@ -229,7 +264,7 @@ export function CaseResponsePage() {
                 onClick={() => navigate('/')}
                 leftIcon={<ArrowLeft className="h-4 w-4" />}
               >
-                返回涉诉工单列表
+                返回工单台账
               </Button>
             </div>
           </div>
@@ -238,31 +273,58 @@ export function CaseResponsePage() {
     );
   }
 
+  const isTerminal = caseData.status === '已和解' || caseData.status === '未达成';
+  const showReceiptView =
+    !editingRevision &&
+    (isTerminal || (caseData.status === '协商中' && Boolean(caseData.receipt)));
+
   const handleQuickFillDraft = () => {
     setStatement(
-      `经核查当日 PMS 排房记录，因海景主楼空调管线临时检修，前台将客人调整至 3 楼侧楼客房但未及时办理差价退还。我店诚恳致歉，同意按游客诉求退还差价 ${formatCurrency(caseData.claimAmount)} 并修订线上房型视野说明。`,
+      `经核查当日服务记录与消费者提供的订单凭据，对造成的不佳消费体验深表歉意。我方同意办理 ${formatCurrency(caseData.claimAmount)} 退赔补偿，诚邀您确认本协商方案。`,
     );
     setStatementTouched(true);
   };
 
+  const handleEditRevision = () => {
+    if (caseData.receipt) {
+      setStatement(caseData.receipt.statement);
+      setSettlementPlan(caseData.receipt.settlementPlan);
+      setAmountInput(caseData.receipt.proposedAmount.toFixed(2));
+      setAttachments(caseData.receipt.attachments ?? []);
+    }
+    setConfirmedTruthful(false);
+    setSubmitAttempted(false);
+    setEditingRevision(true);
+  };
+
+  const handleAdoptAi = (plan: SettlementPlan, amount: number, draftReply: string) => {
+    setSettlementPlan(plan);
+    setAmountInput(amount.toFixed(2));
+    setStatement(draftReply);
+    setStatementTouched(true);
+    setAmountTouched(true);
+    if (caseData.status === '协商中') {
+      setEditingRevision(true);
+    }
+    void decideAi(token, 'accepted');
+    toast.success('已将 AI 协商建议填入右侧方案表单');
+  };
+
   return (
     <div className="space-y-3.5">
-      {/* Compact Deep Coastal Navy Command Dossier Banner (merges Breadcrumb + Action Directive) */}
       <motion.section
         initial={prefersReduced ? false : { opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-        aria-label="涉诉协查核心指令横幅"
+        aria-label="工单直连协商指令横幅"
         className="hero-coastal-dark rounded-xl px-5 py-3.5"
       >
-        {/* Subtle Coastal Panorama & Coordinate Grid Overlay */}
         <div className="pointer-events-none absolute inset-y-0 right-0 w-[44%] opacity-38 hidden md:block">
           <HaizhouCoastalPanorama />
         </div>
         <div className="hero-grid-overlay absolute inset-0" />
 
         <div className="relative z-10 flex flex-col gap-2.5">
-          {/* Top Row: Back button + Case Mono ID + Status Badges + Due Time */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 flex-wrap">
               <button
@@ -271,11 +333,11 @@ export function CaseResponsePage() {
                 className="inline-flex h-7 items-center gap-1.5 rounded-full glass-pill-dark px-3 text-[12px] font-medium text-surface hover:bg-surface/20 transition-colors duration-150"
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>返回收件箱</span>
+                <span>返回台账</span>
               </button>
 
               <span className="inline-flex items-center gap-1.5 rounded-full glass-pill-dark px-3 py-0.5 font-mono-code text-[13px] font-semibold text-brand-100 tabular-nums">
-                <span>DOSSIER</span>
+                <span>TICKET</span>
                 <span className="text-surface">{caseData.id}</span>
               </span>
 
@@ -286,57 +348,58 @@ export function CaseResponsePage() {
             <div className="inline-flex items-center gap-2 rounded-full glass-pill-dark px-3 py-1 text-[12px] text-brand-100 font-num tabular-nums">
               <Clock className="h-3.5 w-3.5 text-brand-200" aria-hidden="true" />
               <span>
-                法定答辩截止：<strong className="text-surface font-semibold">{caseData.deadlineDueAt}</strong>
+                处理参考时限：<strong className="text-surface font-semibold">{caseData.deadlineDueAt}</strong>
               </span>
             </div>
           </div>
 
-          {/* Bottom Row: Clear Official Action Directive + Jurisdiction */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-surface/12">
             <div className="flex items-center gap-2 text-[13px] text-brand-50 min-w-0">
               <ClipboardCheck className="h-4 w-4 text-teal-line shrink-0" aria-hidden="true" />
               <p className="truncate">
-                <span className="font-semibold text-surface">需要您做什么：</span>
-                {caseData.responseStatus === 'pending'
-                  ? `请核对下方脱敏投诉卷宗与 3 份举证原件，于截止前在右侧提交书面答辩及和解方案。`
-                  : `贵单位已完成正式答辩归档，右侧可随时查阅或复制官方回执编号。`}
+                <span className="font-semibold text-surface">当前阶段指引：</span>
+                {caseData.status === '待处理'
+                  ? '请核对下方消费者脱敏诉求与举证，在右侧提交协商退赔或解释方案。'
+                  : caseData.status === '协商中'
+                    ? '方案已推送消费者确认；沟通中如需修改金额，可随时调整并重新发送协议。'
+                    : caseData.status === '已和解'
+                      ? '消费者已签字同意协商方案，可随时下载带水印电子和解协议 PDF 留存。'
+                      : '本次直连协商已结束（未达成一致），相关沟通与原因已归档。'}
               </p>
             </div>
             <span className="text-[12px] text-brand-100/85 shrink-0">
-              协查机关：{caseData.jurisdictionUnit}（{caseData.handlerName}）
+              涉事企业：{caseData.enterpriseName} · {caseData.district}
             </span>
           </div>
         </div>
       </motion.section>
 
-      {/* Overdue / Warning Alert */}
-      {caseData.responseStatus === 'pending' && caseData.deadlineTone === 'overdue' && (
+      {caseData.status === '待处理' && caseData.deadlineTone === 'overdue' && (
         <div
           role="alert"
           className="rounded-lg border border-danger-line bg-danger-bg px-4 py-2.5 flex items-start gap-2.5 text-[13px] text-danger shadow-xs"
         >
           <ShieldAlert className="h-4.5 w-4.5 text-danger shrink-0 mt-0.5" aria-hidden="true" />
           <div>
-            <span className="font-semibold">超期督办预警：</span>
-            {caseData.investigationNote}
+            <span className="font-semibold">24 小时响应超期预警：</span>
+            该客诉已超出首次响应时限，请优先核查并向消费者反馈处理方案。
           </div>
         </div>
       )}
 
-      {caseData.responseStatus === 'pending' && caseData.deadlineTone === 'warning' && (
+      {caseData.status === '待处理' && caseData.deadlineTone === 'warning' && (
         <div
           role="status"
           className="rounded-lg border border-warning-line bg-warning-bg px-4 py-2.5 flex items-start gap-2.5 text-[13px] text-warning shadow-xs"
         >
           <AlertTriangle className="h-4.5 w-4.5 text-warning shrink-0 mt-0.5" aria-hidden="true" />
           <div>
-            <span className="font-semibold">答辩临期提醒：</span>
-            {caseData.investigationNote}
+            <span className="font-semibold">响应临期提醒：</span>
+            距离 24 小时首次响应截止仅剩数小时，及时协商有助于避免满意度下降。
           </div>
         </div>
       )}
 
-      {/* Two-column Bento Split (Left 7/12 Dossier & Visual Gallery, Right Sticky 5/12 Response Studio) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left 7/12 */}
         <motion.div
@@ -345,7 +408,6 @@ export function CaseResponsePage() {
           transition={{ duration: 0.32, delay: 0.04, ease: [0.16, 1, 0.3, 1] }}
           className="lg:col-span-7 space-y-4 min-w-0"
         >
-          {/* Desensitized Complaint Dossier Bento Card */}
           <div className="bento-shell">
             <section className="bento-card p-5 space-y-4">
               <div className="flex items-start justify-between gap-4">
@@ -359,7 +421,7 @@ export function CaseResponsePage() {
                   </h1>
                 </div>
                 <div className="rounded-md inset-well px-3.5 py-2 text-right shrink-0">
-                  <div className="text-[12px] text-ink-2">游客诉求金额</div>
+                  <div className="text-[12px] text-ink-2">消费者诉求金额</div>
                   <div className="mt-0.5 text-[22px] font-bold text-brand-700 font-num tabular-nums leading-tight">
                     {formatCurrency(caseData.claimAmount)}
                   </div>
@@ -370,7 +432,7 @@ export function CaseResponsePage() {
                 <div>
                   <div className="flex items-center gap-1 text-[12px] text-ink-2">
                     <User className="h-3.5 w-3.5 text-brand-600" aria-hidden="true" />
-                    <span>投诉人</span>
+                    <span>消费者</span>
                   </div>
                   <div className="mt-1 font-semibold text-ink">{caseData.complainantName}</div>
                 </div>
@@ -388,7 +450,7 @@ export function CaseResponsePage() {
                 <div>
                   <div className="flex items-center gap-1 text-[12px] text-ink-2">
                     <Calendar className="h-3.5 w-3.5 text-brand-600" aria-hidden="true" />
-                    <span>事发日期</span>
+                    <span>消费发生日期</span>
                   </div>
                   <div className="mt-1 font-num font-semibold text-ink tabular-nums">
                     {caseData.incidentDate}
@@ -397,11 +459,11 @@ export function CaseResponsePage() {
 
                 <div>
                   <div className="flex items-center gap-1 text-[12px] text-ink-2">
-                    <MapPin className="h-3.5 w-3.5 text-brand-600" aria-hidden="true" />
-                    <span>承办人员</span>
+                    <Building2 className="h-3.5 w-3.5 text-brand-600" aria-hidden="true" />
+                    <span>涉事经营主体</span>
                   </div>
-                  <div className="mt-1 font-semibold text-ink truncate" title={caseData.jurisdictionUnit}>
-                    {caseData.handlerName}
+                  <div className="mt-1 font-semibold text-ink truncate" title={caseData.enterpriseName}>
+                    {caseData.enterpriseName}
                   </div>
                 </div>
               </div>
@@ -410,63 +472,120 @@ export function CaseResponsePage() {
                 <div className="rounded-md border border-line bg-canvas/55 p-3.5">
                   <h2 className="text-[12px] font-semibold text-ink-2 flex items-center gap-1.5">
                     <span className="h-2 w-2 rounded-full bg-brand-600" aria-hidden="true" />
-                    <span>投诉事实摘要（已脱敏）</span>
+                    <span>客诉事实摘要</span>
                   </h2>
-                  <p className="mt-1.5 text-ink leading-[1.68]">
-                    {caseData.complaintSummary}
-                  </p>
+                  <p className="mt-1.5 text-ink leading-[1.68]">{caseData.complaintSummary}</p>
                 </div>
 
-                <div className="rounded-md border border-brand-200/75 bg-brand-50/45 p-3.5 flex flex-col justify-between gap-2.5">
-                  <div>
-                    <h2 className="text-[12px] font-semibold text-brand-700 flex items-center gap-1.5">
-                      <span className="h-2 w-2 rounded-full bg-teal" aria-hidden="true" />
-                      <span>游客具体诉求</span>
-                    </h2>
-                    <p className="mt-1.5 text-ink leading-[1.68]">
-                      {caseData.complainantDemand}
-                    </p>
-                  </div>
-
-                  {caseData.deadlineTone === 'normal' && (
-                    <div className="rounded-sm bg-surface/90 border border-brand-200 px-3 py-2 text-[12px] text-brand-700">
-                      <span className="font-semibold">协查提示：</span>
-                      {caseData.investigationNote}
-                    </div>
-                  )}
+                <div className="rounded-md border border-line bg-subtle/40 p-3.5">
+                  <h2 className="text-[12px] font-semibold text-ink flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-ink" aria-hidden="true" />
+                    <span>消费者具体诉求</span>
+                  </h2>
+                  <p className="mt-1.5 text-ink leading-[1.68]">{caseData.complainantDemand}</p>
                 </div>
               </div>
+
+              {caseData.closeReason && (
+                <div className="rounded-md border border-warning-line bg-warning-bg px-3.5 py-2.5 text-[13px] text-warning">
+                  <span className="font-semibold">协商未达成原因：</span>
+                  {caseData.closeReason}
+                </div>
+              )}
             </section>
           </div>
 
-          {/* 3-Column Multimedia Visual Evidence Bento Gallery (zero orphan cells!) */}
+          {caseData.aiAssist && (
+            <AiSuggestionCard
+              assist={caseData.aiAssist}
+              claimAmount={caseData.claimAmount}
+              readonly={isTerminal}
+              onAdopt={handleAdoptAi}
+              onModify={(note) => {
+                void decideAi(token, 'modified', note);
+                toast.success('已保存 AI 协商调整备注');
+              }}
+              onIgnore={() => {
+                void decideAi(token, 'ignored');
+                toast.info('已忽略本条 AI 参考建议');
+              }}
+            />
+          )}
+
+          {caseData.settlementDoc && (
+            <div className="bento-shell">
+              <section className="bento-card p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <FileText className="h-4 w-4 text-ink" aria-hidden="true" />
+                    <h2 className="text-[15px] font-semibold text-ink">
+                      《涉旅消费争议协商和解协议书》
+                    </h2>
+                    <span className="rounded-xs border border-line bg-subtle px-2 py-0.5 font-mono-code text-[11.5px] text-ink-2">
+                      {caseData.settlementDoc.docNo}
+                    </span>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void downloadSettlementPdf(token, caseData)}
+                    leftIcon={<Download className="h-3.5 w-3.5" />}
+                  >
+                    下载协议 PDF
+                  </Button>
+                </div>
+
+                <div className="rounded-md inset-well p-3.5 text-[13px] space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-ink-2">
+                      签署状态：<strong className="text-ink">{caseData.settlementDoc.signedStatus}</strong>
+                      {caseData.settlementDoc.touristSignedAt && (
+                        <span className="ml-2 font-num tabular-nums text-ink-2">
+                          ({caseData.settlementDoc.touristSignedAt})
+                        </span>
+                      )}
+                    </span>
+                    <span className="font-num tabular-nums font-bold text-ink">
+                      约定退赔 {formatCurrency(caseData.settlementDoc.refundAmount)}
+                    </span>
+                  </div>
+                  <ul className="space-y-1 text-ink-2 list-decimal pl-5">
+                    {caseData.settlementDoc.terms.map((t, i) => (
+                      <li key={i}>{t}</li>
+                    ))}
+                  </ul>
+                </div>
+              </section>
+            </div>
+          )}
+
           <div className="bento-shell">
             <section className="bento-card p-5 space-y-3.5">
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="text-[16px] font-semibold text-ink">
-                    游客举证多媒体卷宗（<span className="font-num tabular-nums">{caseData.evidences.length}</span> 份）
+                    消费者举证材料（<span className="font-num tabular-nums">{caseData.evidences.length}</span> 份）
                   </h2>
                   <p className="text-[12px] text-ink-2 mt-0.5">
-                    已按政务隐私规范完成关键身份信息脱敏，点击任意凭证卡可放大核验
+                    已对敏感身份信息脱敏，点击凭证卡可查看结构化核验快照
                   </p>
                 </div>
-                <span className="hidden sm:inline-flex items-center rounded-full inset-well px-2.5 py-1 text-[12px] font-mono-code text-ink-2">
-                  4:3 ARCHIVE VIEW
-                </span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {caseData.evidences.map((ev) => (
-                  <EvidencePreviewCard key={ev.id} item={ev} />
-                ))}
-              </div>
+              {caseData.evidences.length === 0 ? (
+                <p className="text-[13px] text-ink-3 py-2">暂未上传多媒体举证附件。</p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {caseData.evidences.map((ev) => (
+                    <EvidencePreviewCard key={ev.id} item={ev} />
+                  ))}
+                </div>
+              )}
             </section>
           </div>
 
-          {/* Progress Timeline Bento Card */}
           <div className="bento-shell">
             <section className="bento-card p-5 space-y-3.5">
-              <h2 className="text-[16px] font-semibold text-ink">协查流转时间轴</h2>
+              <h2 className="text-[16px] font-semibold text-ink">双方直连协商时间轴</h2>
               <ol className="space-y-4">
                 {caseData.timeline.map((node, index) => {
                   const isLast = index === caseData.timeline.length - 1;
@@ -507,27 +626,61 @@ export function CaseResponsePage() {
           </div>
         </motion.div>
 
-        {/* Right 5/12 Sticky Response Studio — Pinned Submit CTA fits above 720px fold at 1280x720 */}
+        {/* Right 5/12 Sticky Response Studio */}
         <motion.div
           initial={prefersReduced ? false : { opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.32, delay: 0.09, ease: [0.16, 1, 0.3, 1] }}
-          className="lg:col-span-5 lg:sticky lg:top-[74px] min-w-0"
+          className="lg:col-span-5 lg:sticky lg:top-[74px] space-y-3 min-w-0"
         >
           <AnimatePresence mode="wait">
-            {caseData.responseStatus === 'submitted' && caseData.receipt ? (
+            {showReceiptView && caseData.receipt ? (
               <motion.div
                 key="receipt"
                 initial={prefersReduced ? false : { opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: prefersReduced ? 0.01 : 0.22, ease: [0.16, 1, 0.3, 1] }}
+                className="space-y-3"
               >
                 <ResponseReceiptCard
                   caseData={caseData}
                   receipt={caseData.receipt}
+                  onEditRevision={
+                    caseData.status === '协商中' ? handleEditRevision : undefined
+                  }
+                  onDownloadPdf={
+                    caseData.settlementDoc
+                      ? () => void downloadSettlementPdf(token, caseData)
+                      : undefined
+                  }
                   onBackToInbox={() => navigate('/')}
                 />
+                {caseData.status === '协商中' && (
+                  <div className="flex justify-end">
+                    <Button
+                      variant="danger-outline"
+                      size="sm"
+                      leftIcon={<XCircle className="h-3.5 w-3.5" />}
+                      onClick={() => setTerminateOpen(true)}
+                    >
+                      无法协商 · 标记未达成
+                    </Button>
+                  </div>
+                )}
+              </motion.div>
+            ) : isTerminal ? (
+              <motion.div key="terminal-empty" className="bento-shell">
+                <section className="bento-card p-6 text-center space-y-3">
+                  <CaseStatusBadge status={caseData.status} size="md" />
+                  <h2 className="text-[16px] font-semibold text-ink">本工单已完结归档</h2>
+                  <p className="text-[13.5px] text-ink-2">
+                    {caseData.closeReason || '当前协商流程已完成。'}
+                  </p>
+                  <Button variant="primary" size="md" onClick={() => navigate('/')}>
+                    返回工单台账
+                  </Button>
+                </section>
               </motion.div>
             ) : (
               <motion.div
@@ -539,36 +692,48 @@ export function CaseResponsePage() {
                 className="bento-shell"
               >
                 <section
-                  aria-label="企业正式答辩表单"
+                  aria-label="企业协商方案表单"
                   className="bento-card flex flex-col overflow-hidden lg:max-h-[calc(100dvh-104px)]"
                 >
                   <div className="shrink-0 px-4 py-2.5 border-b border-line bg-subtle/50 flex items-center justify-between gap-2">
                     <div>
-                      <h2 className="text-[15px] font-semibold text-ink">提交正式答辩与和解意见</h2>
+                      <h2 className="text-[15px] font-semibold text-ink">
+                        {editingRevision ? '调整协商退赔方案' : '提交协商处理方案'}
+                      </h2>
                       <p className="text-[12px] text-ink-2">
-                        即时加密回传至 {caseData.jurisdictionUnit} 并生成唯一回执
+                        提交全额/部分退赔后将直接同步游客确认签字
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleQuickFillDraft}
-                      className="inline-flex items-center gap-1 rounded-sm border border-line-strong bg-surface px-2.5 py-1 text-[12px] font-medium text-ink hover:border-ink shrink-0 transition-colors duration-150"
-                    >
-                      <Sparkles className="h-3 w-3" aria-hidden="true" />
-                      <span>示例答辩词</span>
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {editingRevision && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setEditingRevision(false)}
+                        >
+                          取消修订
+                        </Button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleQuickFillDraft}
+                        className="inline-flex items-center gap-1 rounded-sm border border-line-strong bg-surface px-2.5 py-1 text-[12px] font-medium text-ink hover:border-ink shrink-0 transition-colors duration-150"
+                      >
+                        <Sparkles className="h-3 w-3" aria-hidden="true" />
+                        <span>示例模板</span>
+                      </button>
+                    </div>
                   </div>
 
                   <form onSubmit={handleSubmit} noValidate className="flex-1 min-h-0 flex flex-col">
                     <div className="flex-1 overflow-y-auto px-4 py-2.5 space-y-2.5">
-                      {/* 答辩说明 */}
                       <div>
                         <div className="flex items-center justify-between">
                           <label
                             htmlFor="enterprise-statement"
                             className="text-[13px] font-semibold text-ink"
                           >
-                            书面答辩说明 <span className="text-danger">*</span>
+                            核查说明与回复内容 <span className="text-danger">*</span>
                           </label>
                           <span className="text-[12px] text-ink-2 font-num tabular-nums">
                             {trimmedStatement.length} / 500 字
@@ -576,18 +741,18 @@ export function CaseResponsePage() {
                         </div>
                         <textarea
                           id="enterprise-statement"
-                          rows={2}
+                          rows={3}
                           maxLength={500}
                           value={statement}
                           onChange={(e) => setStatement(e.target.value)}
                           onBlur={() => setStatementTouched(true)}
-                          placeholder="请客观陈述核查事实、订单/排房记录及拟采取的处理措施（不少于 15 字）..."
+                          placeholder="请向消费者客观说明核查结果、致歉或拒绝理由及具体处理承诺（不少于 15 字）..."
                           aria-invalid={Boolean(statementError)}
                           className={cn(
                             'mt-1 w-full rounded-sm border bg-surface px-3 py-1.5 text-[14px] text-ink leading-[1.5] shadow-2xs transition-[border-color,box-shadow] duration-[150ms] focus:outline-none',
                             statementError
                               ? 'border-danger focus:border-danger'
-                              : 'border-line-strong focus:border-brand-600 focus:shadow-[0_0_0_3px_rgba(21,94,170,0.12)]',
+                              : 'border-line-strong focus:border-ink',
                           )}
                         />
                         {statementError && (
@@ -595,10 +760,9 @@ export function CaseResponsePage() {
                         )}
                       </div>
 
-                      {/* 和解方案 SegmentedTabs (spring pill variant) */}
                       <div className="space-y-1.5">
                         <label className="block text-[13px] font-semibold text-ink">
-                          和解退赔方案 <span className="text-danger">*</span>
+                          协商退赔方案 <span className="text-danger">*</span>
                         </label>
                         <SegmentedTabs
                           items={SETTLEMENT_OPTIONS}
@@ -616,7 +780,7 @@ export function CaseResponsePage() {
                               className="block text-[12px] text-ink-2"
                             >
                               {settlementPlan === 'full_refund'
-                                ? '拟全额退赔金额（与游客诉求一致）'
+                                ? '拟全额退赔金额（与消费者诉求一致）'
                                 : `拟部分退赔金额（最高 ${formatCurrency(caseData.claimAmount)}）`}
                             </label>
                             <div className="relative mt-1">
@@ -640,7 +804,7 @@ export function CaseResponsePage() {
                                     ? 'inset-well text-brand-900'
                                     : amountError
                                       ? 'border-danger bg-surface text-ink'
-                                      : 'border-line-strong bg-surface text-ink focus:border-brand-600',
+                                      : 'border-line-strong bg-surface text-ink focus:border-ink',
                                 )}
                               />
                             </div>
@@ -649,13 +813,12 @@ export function CaseResponsePage() {
                             )}
                           </div>
                         ) : (
-                          <p className="rounded-sm inset-well px-3 py-1.5 text-[12px] text-ink-2">
-                            选择“不同意”时，请在上方答辩说明中写明具体依据并附相关佐证材料。
+                          <p className="rounded-sm border border-warning-line bg-warning-bg px-3 py-2 text-[12px] text-warning">
+                            选择「拒绝退赔」提交后，工单将直接结束协商并流转为「未达成」终态。
                           </p>
                         )}
                       </div>
 
-                      {/* Mock Upload */}
                       <MockFileUploader
                         attachments={attachments}
                         onChange={setAttachments}
@@ -663,7 +826,6 @@ export function CaseResponsePage() {
                       />
                     </div>
 
-                    {/* Pinned Footer inside card (always visible at 1280x720 without page scroll) */}
                     <div className="shrink-0 border-t border-line bg-subtle/45 px-4 py-2.5 space-y-2">
                       <div>
                         <label className="flex items-start gap-2 cursor-pointer select-none">
@@ -671,10 +833,10 @@ export function CaseResponsePage() {
                             type="checkbox"
                             checked={confirmedTruthful}
                             onChange={(e) => setConfirmedTruthful(e.target.checked)}
-                            className="mt-0.5 h-4 w-4 rounded border-line-strong accent-brand-600 cursor-pointer shrink-0"
+                            className="mt-0.5 h-4 w-4 rounded border-line-strong accent-ink cursor-pointer shrink-0"
                           />
                           <span className="text-[12.5px] text-ink leading-snug">
-                            我方确认上述答辩陈述及佐证材料真实、准确、完整。
+                            我方确认上述说明及协商方案承诺真实、准确、有效。
                           </span>
                         </label>
                         {truthfulError && (
@@ -683,7 +845,11 @@ export function CaseResponsePage() {
                       </div>
 
                       <div className="flex items-center justify-between gap-3">
-                        <span className="text-[12px] text-ink-2">提交后生成唯一回执编号</span>
+                        <span className="text-[12px] text-ink-2">
+                          {settlementPlan === 'reject'
+                            ? '提交后归档为未达成'
+                            : '同步生成电子和解协议'}
+                        </span>
                         <Button
                           type="submit"
                           variant="primary"
@@ -691,7 +857,11 @@ export function CaseResponsePage() {
                           loading={submitting}
                           className="min-w-[148px]"
                         >
-                          提交正式答辩
+                          {settlementPlan === 'reject'
+                            ? '确认拒绝并结束'
+                            : editingRevision
+                              ? '更新协商方案'
+                              : '发送协商方案'}
                         </Button>
                       </div>
                     </div>
@@ -702,6 +872,55 @@ export function CaseResponsePage() {
           </AnimatePresence>
         </motion.div>
       </div>
+
+      {/* Terminate Negotiation Dialog */}
+      <Dialog.Root open={terminateOpen} onOpenChange={setTerminateOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-[2px]" />
+          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[92vw] max-w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-line-strong bg-surface p-5 shadow-lg space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <Dialog.Title className="text-[16px] font-semibold text-ink">
+                确认终止协商（标记为未达成）
+              </Dialog.Title>
+              <Dialog.Close asChild>
+                <button
+                  type="button"
+                  aria-label="关闭弹窗"
+                  className="p-1 rounded-sm text-ink-3 hover:bg-subtle hover:text-ink"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </Dialog.Close>
+            </div>
+
+            <Dialog.Description className="text-[13.5px] text-ink-2 leading-relaxed">
+              终止后当前工单将转为「未达成」终态，待签署和解协议同步作废，且操作不可撤回。请填写具体终止原因：
+            </Dialog.Description>
+
+            <textarea
+              rows={3}
+              value={terminateReason}
+              onChange={(e) => setTerminateReason(e.target.value)}
+              placeholder="例如：双方就赔付金额分歧较大，经多次电话与在线沟通仍未能达成一致（至少 10 字）..."
+              className="w-full rounded-sm border border-line-strong bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-3 focus:outline-none focus:border-ink"
+            />
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <Button variant="secondary" size="sm" onClick={() => setTerminateOpen(false)}>
+                取消
+              </Button>
+              <Button
+                variant="danger-outline"
+                size="sm"
+                loading={terminating}
+                onClick={() => void handleTerminateConfirm()}
+              >
+                确认标记未达成
+              </Button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   );
 }
